@@ -44,6 +44,12 @@ Sticker Foundry generates its own cut jobs and sends them through the Mac's prin
 - Projects save as `.icstudio` files with the original images inside, plus undo/redo and recent projects.
 - **Works without a printer:** make and save stickers on any Mac, and print from the one the printer is connected to.
 
+**Menus and shortcuts**
+- A full Mac menu bar. File has New ⌘N, Open… ⌘O, Open Recent, Add Images… ⌘I, Save ⌘S, Save As… ⇧⌘S and Print… ⌘P. ⌘F pops the File menu up over the window.
+- Undo ⌘Z and redo ⇧⌘Z, Duplicate sticker ⌘D, and Free layout / Sticker sheets with ⌘1 / ⌘2.
+- In the sticker list, ↑ ↓ pick a sticker, + − change its quantity, Esc deselects, and ⌫ removes it after asking.
+- ⌘P only takes you to the Print button. A keystroke never starts the printer on its own.
+
 ## Requirements
 
 - An **Apple silicon Mac** (M1 or newer) running macOS 13 or later.

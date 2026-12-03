@@ -6,6 +6,7 @@ const MAX_RECENT = 10
 /** Recently opened or saved projects, newest first, stored as recent.json in `dir` (userData). */
 export class RecentProjects {
   private readonly file: string
+  private readonly listeners: (() => void)[] = []
 
   constructor(
     dir: string,
@@ -29,7 +30,20 @@ export class RecentProjects {
   }
 
   add(path: string): void {
-    const next = [path, ...this.read().filter((p) => p !== path)].slice(0, MAX_RECENT)
-    writeFileSync(this.file, JSON.stringify(next, null, 2))
+    this.write([path, ...this.read().filter((p) => p !== path)].slice(0, MAX_RECENT))
+  }
+
+  clear(): void {
+    this.write([])
+  }
+
+  /** Calls `cb` after every change (the File menu's Open Recent list follows it). */
+  onChange(cb: () => void): void {
+    this.listeners.push(cb)
+  }
+
+  private write(paths: string[]): void {
+    writeFileSync(this.file, JSON.stringify(paths, null, 2))
+    for (const cb of this.listeners) cb()
   }
 }

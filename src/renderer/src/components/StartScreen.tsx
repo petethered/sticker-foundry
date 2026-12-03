@@ -5,9 +5,7 @@ import { Icon } from './Icon'
 /** Shown on the mat while the project is empty: a die-cut drop target, and recent projects. */
 export function StartScreen(): React.JSX.Element {
   const [recent, setRecent] = useState<string[]>([])
-  const openBytes = useStore((s) => s.openBytes)
-  const setNotice = useStore((s) => s.setNotice)
-  const unlessUnsaved = useStore((s) => s.unlessUnsaved)
+  const openRecent = useStore((s) => s.openRecent)
   useEffect(
     () =>
       void window.icolor
@@ -42,19 +40,7 @@ export function StartScreen(): React.JSX.Element {
                   type="button"
                   className="recent-item"
                   title={p}
-                  onClick={() =>
-                    unlessUnsaved(
-                      () =>
-                        void window.icolor
-                          .openRecent(p)
-                          .then((b) => openBytes(b, p))
-                          .catch((e: unknown) =>
-                            setNotice(
-                              `Could not open ${p}: ${e instanceof Error ? e.message : String(e)}`
-                            )
-                          )
-                    )
-                  }
+                  onClick={() => openRecent(p)}
                 >
                   <Icon name="file" />
                   <span className="recent-name">{p.split('/').pop()}</span>

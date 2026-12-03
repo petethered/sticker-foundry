@@ -63,6 +63,8 @@ export interface StoreState {
   resolveDiscard(choice: 'save' | 'discard' | 'cancel'): Promise<void>
   /** Last project-file problem, shown as a banner. */
   notice: string | null
+  /** The sticker the "Remove …?" dialog is asking about. */
+  removing: string | null
   /** The print queue jobs go to. */
   queue: string
   setQueue(name: string): void
@@ -74,6 +76,10 @@ export interface StoreState {
   updateSettings(id: string | 'all', partial: Partial<StickerSettings>): void
   setQty(id: string, qty: number): void
   removeSticker(id: string): void
+  /** Adds a copy of a sticker right after it, and selects the copy. */
+  duplicateSticker(id: string): void
+  /** Opens (id) or closes (null) the "Remove …?" dialog. */
+  askRemove(id: string | null): void
   /** Sets (or with null, clears) the image printed across every label behind the stickers. */
   setBackground(file: { name: string; bytes: Uint8Array } | null): Promise<void>
   pin(instanceId: string, pinned: PackItem['pinned'] | null): void
@@ -90,6 +96,10 @@ export interface StoreState {
   loadProject(project: Project, images: Map<string, Uint8Array>, path: string | null): void
   newProject(): void
   openBytes(bytes: Uint8Array, path: string): void
+  /** Asks about unsaved changes, then shows the Open dialog. */
+  openProject(): void
+  /** Asks about unsaved changes, then opens a project from the recent list. */
+  openRecent(path: string): void
   /** True once the project is written to disk. */
   save(saveAs?: boolean): Promise<boolean>
   select(id: string | null): void
@@ -390,6 +400,8 @@ export const useStore = create<StoreState>((set, get) => {
     savedProject: initial,
     pendingDiscard: null,
     notice: null,
+    removing: null,
+    askRemove: (removing) => set({ removing }),
     unlessUnsaved(run, cancel) {
       if (isUnsaved(get())) set({ pendingDiscard: { run, cancel } })
       else run()
@@ -442,7 +454,8 @@ export const useStore = create<StoreState>((set, get) => {
         selectedInstance: null,
         path,
         savedProject: project,
-        notice: null
+        notice: null,
+        removing: null
       })
       syncBuilds()
     },
@@ -456,6 +469,28 @@ export const useStore = create<StoreState>((set, get) => {
       } catch (e) {
         set({ notice: `Could not open ${path.split('/').pop()}: ${errorText(e)}` })
       }
+    },
+
+    openProject() {
+      get().unlessUnsaved(
+        () =>
+          void window.icolor
+            .openProject()
+            .then((r) => r && get().openBytes(r.bytes, r.path))
+            .catch((e: unknown) => set({ notice: `Could not open the project: ${errorText(e)}` }))
+      )
+    },
+
+    openRecent(path) {
+      get().unlessUnsaved(
+        () =>
+          void window.icolor
+            .openRecent(path)
+            .then((bytes) => get().openBytes(bytes, path))
+            .catch((e: unknown) =>
+              set({ notice: `Could not open ${path.split('/').pop()}: ${errorText(e)}` })
+            )
+      )
     },
 
     async save(saveAs = false) {
@@ -562,6 +597,23 @@ export const useStore = create<StoreState>((set, get) => {
       )
       set({ selected: selected === id ? null : selected })
       get().setProject({ ...project, stickers: project.stickers.filter((s) => s.id !== id), pins })
+    },
+
+    duplicateSticker(id) {
+      const { project } = get()
+      const at = project.stickers.findIndex((s) => s.id === id)
+      if (at < 0) return
+      const src = project.stickers[at]
+      const copy = {
+        ...src,
+        id: newId(),
+        name: src.name.replace(/(\.[^.]+)?$/, ' copy$1'),
+        settings: { ...src.settings }
+      }
+      const stickers = [...project.stickers]
+      stickers.splice(at + 1, 0, copy)
+      set({ selected: copy.id, selectedInstance: null })
+      get().setProject({ ...project, stickers })
     },
 
     pin(instanceId, pinned) {

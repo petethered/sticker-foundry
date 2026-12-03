@@ -21,6 +21,8 @@ src/
 - The preload script exposes one object, `window.icolor`.
 - Its contract is the `IcolorApi` interface and the `IPC` channel names in `src/shared/api.ts`.
 - A new call touches four places: `shared/api.ts`, `preload/index.ts`, `main/ipc.ts` and the handler itself.
+- Messages from main to the renderer are `on…` subscriptions: files opened from Finder, close requests and menu commands. Each returns a function that stops listening, and effects call it on cleanup (React's StrictMode mounts twice in development).
+- The menu bar is built in `main/menu.ts` and rebuilt when the recent-projects list changes. Each item sends a `MenuCommand`, and `renderer/src/shortcuts.ts` carries it out through the same store actions the buttons use. Commands are ignored while a dialog is open. That file also handles the sticker-list keys that have no menu item.
 
 ## From an image to stickers
 

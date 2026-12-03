@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encode } from 'fast-png'
 import { expect, test } from '@playwright/test'
-import { discPng, dropDisc, launch } from './helpers'
+import { clickMenu, discPng, dropDisc, launch } from './helpers'
 
 test('dropping a transparent PNG makes one sticker on one label', async () => {
   const { app, page } = await launch()
@@ -16,7 +16,8 @@ test('dropping a transparent PNG makes one sticker on one label', async () => {
   await app.close()
 })
 
-test('the rim slider changes the cut, and ⌘Z puts it back', async () => {
+// Edit → Undo is ⌘Z. Playwright's key presses reach only the page, never the native menu.
+test('the rim slider changes the cut, and Undo puts it back', async () => {
   const { app, page } = await launch()
   await dropDisc(page)
   const row = page.locator('[data-sticker]')
@@ -29,8 +30,8 @@ test('the rim slider changes the cut, and ⌘Z puts it back', async () => {
       timeout: 20_000
     })
     .toBeGreaterThan(4.5)
-  await page.locator('h1').click()
-  await page.keyboard.press('Meta+z')
+  // Focus stays on the slider: Undo there undoes the project, not the slider's own value.
+  await clickMenu(app, ['Edit', 'Undo'])
   await expect(row).toHaveAttribute('data-cut-width-mm', before!, { timeout: 20_000 })
   await app.close()
 })
@@ -337,5 +338,53 @@ test('with no printer set up, stickers can still be made and saved', async () =>
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('no-printer.icstudio')).toBeVisible()
   expect(readFileSync(file).length).toBeGreaterThan(0)
+  await app.close()
+})
+
+test('Duplicate copies the sticker, Remove asks, and the arrows move the selection', async () => {
+  const { app, page } = await launch()
+  await dropDisc(page)
+  const rows = page.locator('[data-sticker]')
+  await expect(rows).toHaveCount(1)
+  await clickMenu(app, ['Stickers', 'Duplicate'])
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(rows.nth(1)).toContainText('disc copy.png')
+  await page.locator('h1').click()
+  await page.keyboard.press('ArrowUp')
+  await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('=')
+  await expect(rows.nth(0).locator('input[type=number]')).toHaveValue('2')
+  await clickMenu(app, ['Stickers', 'Remove…'])
+  const dialog = page.getByRole('dialog', { name: /Remove “disc.png”/ })
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(rows).toHaveCount(1)
+  await clickMenu(app, ['Edit', 'Undo'])
+  await expect(rows).toHaveCount(2)
+  await clickMenu(app, ['Stickers', 'Sticker Sheets'])
+  await expect(page.getByRole('button', { name: 'Sticker sheets' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await app.close()
+})
+
+test('Open Recent brings a saved project back after New', async () => {
+  const { app, page } = await launch()
+  const file = join(mkdtempSync(join(tmpdir(), 'icstudio-')), 'recent.icstudio')
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showSaveDialog = (async () => ({
+      canceled: false,
+      filePath: path
+    })) as typeof dialog.showSaveDialog
+  }, file)
+  await dropDisc(page)
+  await expect(page.locator('[data-sticker]')).toHaveCount(1)
+  await clickMenu(app, ['File', 'Save'])
+  await expect(page.getByText('recent.icstudio')).toBeVisible()
+  await clickMenu(app, ['File', 'New'])
+  await expect(page.locator('[data-sticker]')).toHaveCount(0)
+  await clickMenu(app, ['File', 'Open Recent', 'recent.icstudio'])
+  await expect(page.locator('[data-sticker]')).toHaveCount(1)
   await app.close()
 })

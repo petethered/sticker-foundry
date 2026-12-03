@@ -4,14 +4,7 @@ import { Icon } from './Icon'
 
 /** The app mark, the open project, New / Open / Save / Save As, and the Free / Sheet switch. */
 export function ProjectBar(): React.JSX.Element {
-  const { project, update, newProject, openBytes, save, path, unlessUnsaved } = useStore()
-  const open = (): void =>
-    unlessUnsaved(
-      () =>
-        void window.icolor.openProject().then((r) => {
-          if (r) openBytes(r.bytes, r.path)
-        })
-    )
+  const { project, update, newProject, openProject, save, path, unlessUnsaved } = useStore()
   return (
     <div className="project-bar">
       <div className="brand">
@@ -28,7 +21,7 @@ export function ProjectBar(): React.JSX.Element {
           <Icon name="file" />
           New
         </button>
-        <button type="button" className="tool-button" onClick={open}>
+        <button type="button" className="tool-button" onClick={openProject}>
           <Icon name="folder" />
           Open…
         </button>

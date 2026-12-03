@@ -1,7 +1,9 @@
 import { readFile, writeFile } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { BuiltSticker } from '../core/sticker'
 import { IPC, type DroppedFile, type SendRequest } from '../shared/api'
+import { IMAGE_EXTENSIONS } from '../shared/images'
 import { findQueues, queueState, submitPdf, submitRaw } from './cups'
 import { readableImages } from './heic'
 import { sendLabels } from './jobs'
@@ -59,6 +61,21 @@ export function registerIpc(recent: RecentProjects, materials: MaterialLibrary):
     await writeFile(target, bytes)
     recent.add(target)
     return target
+  })
+  ipcMain.handle(IPC.pickImages, async (e): Promise<DroppedFile[]> => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const opts = {
+      filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }],
+      properties: ['openFile' as const, 'multiSelections' as const]
+    }
+    const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts))
+    if (r.canceled) return []
+    return Promise.all(
+      r.filePaths.map(async (p) => ({
+        name: basename(p),
+        bytes: new Uint8Array(await readFile(p))
+      }))
+    )
   })
   ipcMain.handle(IPC.recent, () => recent.list())
   ipcMain.handle(IPC.openRecent, async (_e, path: string) => {

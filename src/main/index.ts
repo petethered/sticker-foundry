@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { IPC, type DroppedFile } from '../shared/api'
+import { IPC, type DroppedFile, type MenuCommand } from '../shared/api'
 import { registerIpc } from './ipc'
 import { MaterialLibrary } from './materials'
+import { fileMenuItems, menuTemplate, type MenuActions } from './menu'
 import { sortOpenedPaths } from './openFiles'
 import { RecentProjects } from './recent'
 
@@ -59,6 +60,27 @@ async function deliverFiles(paths: string[]): Promise<void> {
   }
 }
 
+const menuActions: MenuActions = {
+  send: (command: MenuCommand) => {
+    if (mainWindow && rendererReady) mainWindow.webContents.send(IPC.menuCommand, command)
+  },
+  showFileMenu() {
+    if (!mainWindow) return
+    // Just inside the window's top-left corner, near the project bar's File buttons.
+    Menu.buildFromTemplate(fileMenuItems(recent?.list() ?? [], menuActions)).popup({
+      window: mainWindow,
+      x: 12,
+      y: 12
+    })
+  },
+  clearRecent: () => recent?.clear()
+}
+
+/** Builds the menu bar again, so Open Recent shows the current list. */
+function refreshMenu(): void {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(recent?.list() ?? [], menuActions)))
+}
+
 function createWindow(): void {
   rendererReady = false
   closeAllowed = false
@@ -110,6 +132,8 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(icon)
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
   recent = new RecentProjects(app.getPath('userData'))
+  recent.onChange(refreshMenu)
+  refreshMenu()
   registerIpc(recent, new MaterialLibrary(app.getPath('userData')))
   createWindow()
   app.on('activate', () => {

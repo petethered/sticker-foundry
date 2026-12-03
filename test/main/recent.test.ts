@@ -49,3 +49,15 @@ test('a damaged recent.json reads as empty', () => {
   writeFileSync(join(dir, 'recent.json'), '{nope')
   expect(new RecentProjects(dir).list()).toEqual([])
 })
+
+test('clear empties the list, and listeners hear every change', () => {
+  const { dir, file } = setup()
+  const r = new RecentProjects(dir)
+  let changes = 0
+  r.onChange(() => changes++)
+  r.add(file('a.icstudio'))
+  r.clear()
+  expect(r.list()).toEqual([])
+  expect(new RecentProjects(dir).list()).toEqual([])
+  expect(changes).toBe(2)
+})

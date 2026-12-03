@@ -44,3 +44,17 @@ export async function dropDisc(page: Page): Promise<void> {
     buffer: discPng()
   })
 }
+
+/** Clicks a menu-bar item by its label path, e.g. ['Stickers', 'Duplicate'], as the user would. */
+export async function clickMenu(app: ElectronApplication, path: string[]): Promise<void> {
+  await app.evaluate(({ Menu, BrowserWindow }, path) => {
+    let items = Menu.getApplicationMenu()!.items
+    let item: Electron.MenuItem | undefined
+    for (const label of path) {
+      item = items.find((i) => i.label === label)
+      if (!item) throw new Error(`No menu item ${path.join(' → ')}`)
+      items = item.submenu?.items ?? []
+    }
+    item!.click(undefined, BrowserWindow.getAllWindows()[0])
+  }, path)
+}

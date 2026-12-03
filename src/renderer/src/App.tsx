@@ -14,37 +14,31 @@ import { StickerList } from './components/StickerList'
 import { StickerPanel } from './components/StickerPanel'
 import { Icon } from './components/Icon'
 import { UnsavedChanges } from './components/UnsavedChanges'
+import { useShortcuts } from './shortcuts'
 import { isUnsaved, useStore } from './store'
 
 function App(): React.JSX.Element {
-  const { addFiles, undo, redo, project, notice, setNotice, loadLibrary, openBytes } = useStore()
+  const { addFiles, project, notice, setNotice, loadLibrary, openBytes } = useStore()
   const unlessUnsaved = useStore((s) => s.unlessUnsaved)
   const unsaved = useStore(isUnsaved)
   useEffect(() => {
     void loadLibrary()
-    window.icolor.onOpenFiles((files) => void addFiles(files))
-    window.icolor.onOpenProject(({ bytes, path }) => unlessUnsaved(() => openBytes(bytes, path)))
-    window.icolor.onCloseRequest(() =>
-      unlessUnsaved(
-        () => window.icolor.answerClose(true),
-        () => window.icolor.answerClose(false)
+    // React's StrictMode runs this twice in development; unsubscribing keeps one listener each.
+    const stops = [
+      window.icolor.onOpenFiles((files) => void addFiles(files)),
+      window.icolor.onOpenProject(({ bytes, path }) => unlessUnsaved(() => openBytes(bytes, path))),
+      window.icolor.onCloseRequest(() =>
+        unlessUnsaved(
+          () => window.icolor.answerClose(true),
+          () => window.icolor.answerClose(false)
+        )
       )
-    )
+    ]
+    return () => stops.forEach((stop) => stop())
   }, [addFiles, loadLibrary, openBytes, unlessUnsaved])
   // The main process asks first on close only while this is true (and shows it in the close button).
   useEffect(() => window.icolor.setEdited(unsaved), [unsaved])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
-      const t = e.target as HTMLElement
-      if (t instanceof HTMLInputElement && ['text', 'number'].includes(t.type)) return
-      e.preventDefault()
-      if (e.shiftKey) redo()
-      else undo()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo])
+  useShortcuts()
 
   return (
     <div className="app">

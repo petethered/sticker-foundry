@@ -164,6 +164,7 @@ export function PrintBar(): React.JSX.Element {
         <button
           type="button"
           className="send"
+          data-send
           disabled={busy || blocked !== null}
           title={blocked ?? undefined}
           onClick={() => void send()}

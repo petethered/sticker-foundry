@@ -1,48 +1,20 @@
-import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { Modal } from './Modal'
 
-/** True when the key belongs to whatever has focus (typing, a dialog), not to the layout. */
-function keyBelongsToFocus(t: EventTarget | null): boolean {
-  if (document.querySelector('.modal-backdrop')) return true
-  if (!(t instanceof HTMLElement)) return false
-  return (
-    t.isContentEditable ||
-    t instanceof HTMLInputElement ||
-    t instanceof HTMLTextAreaElement ||
-    t instanceof HTMLSelectElement
-  )
-}
-
 /**
- * Backspace or Delete asks before removing a sticker: the one whose list row has focus, else
- * the selected one (picked in the list or on the label). ⌘ is allowed, as in Finder.
+ * Asks before removing a sticker. Opened by Backspace / Delete or Stickers → Remove (see
+ * shortcuts.ts).
  */
 export function RemoveSticker(): React.JSX.Element | null {
-  const selected = useStore((s) => s.selected)
+  const asking = useStore((s) => s.removing)
+  const askRemove = useStore((s) => s.askRemove)
   const stickers = useStore((s) => s.project.stickers)
   const freeMode = useStore((s) => s.project.layoutMode === 'free')
   const removeSticker = useStore((s) => s.removeSticker)
   const setQty = useStore((s) => s.setQty)
-  const [asking, setAsking] = useState<string | null>(null)
   const sticker = stickers.find((s) => s.id === asking)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Backspace' && e.key !== 'Delete') return
-      if (e.repeat || e.altKey || e.ctrlKey || keyBelongsToFocus(e.target)) return
-      const row =
-        e.target instanceof Element ? e.target.closest<HTMLElement>('[data-sticker]') : null
-      const id = row?.dataset.sticker ?? selected
-      if (!id) return
-      e.preventDefault()
-      setAsking(id)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [selected])
-
-  const close = (): void => setAsking(null)
+  const close = (): void => askRemove(null)
   const removeAll = (): void => {
     if (sticker) removeSticker(sticker.id)
     close()

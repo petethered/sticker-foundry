@@ -23,6 +23,25 @@ export interface SendRequest {
   background?: Background
 }
 
+/** What a menu item (or its shortcut) asks the window to do. */
+export type MenuCommand =
+  | {
+      type:
+        | 'new'
+        | 'open'
+        | 'save'
+        | 'saveAs'
+        | 'addImages'
+        | 'print'
+        | 'undo'
+        | 'redo'
+        | 'duplicate'
+        | 'remove'
+        | 'layoutFree'
+        | 'layoutSheet'
+    }
+  | { type: 'openRecent'; path: string }
+
 export interface DroppedFile {
   name: string
   bytes: Uint8Array
@@ -35,6 +54,8 @@ export interface IcolorApi {
   send(req: SendRequest): Promise<{ jobs: string[] }>
   openProject(): Promise<{ bytes: Uint8Array; path: string } | null>
   saveProject(bytes: Uint8Array, path?: string): Promise<string | null>
+  /** Shows the image picker (File → Add Images…); empty if cancelled. */
+  pickImages(): Promise<DroppedFile[]>
   recent(): Promise<string[]>
   openRecent(path: string): Promise<Uint8Array>
   /** The user's own materials, stored app-wide (not in projects). */
@@ -44,15 +65,18 @@ export interface IcolorApi {
   readableImages(files: DroppedFile[]): Promise<{ files: DroppedFile[]; failed: string[] }>
   /** Downloads an image dragged or pasted in from a browser (http/https/data:image URL). */
   fetchImage(url: string): Promise<DroppedFile>
+  // The on* subscriptions return a function that stops listening (effects unsubscribe on cleanup).
   /** Images opened from Finder (dropped on the app icon, or "Open With"). */
-  onOpenFiles(cb: (files: DroppedFile[]) => void): void
+  onOpenFiles(cb: (files: DroppedFile[]) => void): () => void
   /** A project opened from Finder. */
-  onOpenProject(cb: (project: { bytes: Uint8Array; path: string }) => void): void
+  onOpenProject(cb: (project: { bytes: Uint8Array; path: string }) => void): () => void
   /** Whether the project has unsaved changes; closing the window asks first while it does. */
   setEdited(edited: boolean): void
   /** The window is closing (or the app quitting) with unsaved changes; reply with answerClose. */
-  onCloseRequest(cb: () => void): void
+  onCloseRequest(cb: () => void): () => void
   answerClose(ok: boolean): void
+  /** A menu item was chosen, by click or shortcut. */
+  onMenuCommand(cb: (command: MenuCommand) => void): () => void
 }
 
 export const IPC = {
@@ -61,6 +85,7 @@ export const IPC = {
   send: 'icolor:send',
   openProject: 'icolor:open-project',
   saveProject: 'icolor:save-project',
+  pickImages: 'icolor:pick-images',
   recent: 'icolor:recent',
   openRecent: 'icolor:open-recent',
   openFiles: 'icolor:open-files',
@@ -71,5 +96,6 @@ export const IPC = {
   fetchImage: 'icolor:fetch-image',
   setEdited: 'icolor:set-edited',
   closeRequest: 'icolor:close-request',
-  answerClose: 'icolor:answer-close'
+  answerClose: 'icolor:answer-close',
+  menuCommand: 'icolor:menu-command'
 } as const
