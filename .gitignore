@@ -1,0 +1,15 @@
+node_modules
+dist
+out
+.DS_Store
+.eslintcache
+*.log*
+.superpowers
+.claude
+*.prn
+test-results
+playwright-report
+*.icstudio
+
+# Private working specs and plans (kept locally, never published)
+docs/superpowers/

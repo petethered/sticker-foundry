@@ -1,0 +1,35 @@
+appId: com.meezer.stickerfoundry
+productName: Sticker Foundry
+copyright: Copyright © 2026 Meezer, LLC
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+asarUnpack:
+  - resources/**
+fileAssociations:
+  - ext: icstudio
+    name: Sticker Foundry project
+    role: Editor
+  - ext: [png, jpg, jpeg, webp, heic, heif]
+    name: Image
+    role: Viewer
+    rank: Alternate
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+  category: public.app-category.graphics-design
+  hardenedRuntime: true
+  # Electron's V8 needs JIT under the hardened runtime; nothing else is requested.
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Signing uses the Developer ID in the keychain. Notarization reads APPLE_ID,
+  # APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID from the environment (never committed).
+  notarize: true
+dmg:
+  artifactName: Sticker-Foundry-${version}-arm64.${ext}
+npmRebuild: false
