@@ -35,12 +35,21 @@ test('File menu items send their commands', () => {
     ['Save', 'CmdOrCtrl+S'],
     ['Save As…', 'Shift+CmdOrCtrl+S'],
     ['Add Images…', 'CmdOrCtrl+I'],
+    ['Add Contact Sheet…', 'Shift+CmdOrCtrl+I'],
     ['Print…', 'CmdOrCtrl+P']
   ]) {
     expect(byLabel(m, label).accelerator).toBe(key)
     click(byLabel(m, label))
   }
-  expect(sent.map((c) => c.type)).toEqual(['new', 'open', 'save', 'saveAs', 'addImages', 'print'])
+  expect(sent.map((c) => c.type)).toEqual([
+    'new',
+    'open',
+    'save',
+    'saveAs',
+    'addImages',
+    'addContactSheet',
+    'print'
+  ])
 })
 
 test('Open Recent lists projects by file name and can be cleared', () => {

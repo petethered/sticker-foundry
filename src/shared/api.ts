@@ -32,6 +32,7 @@ export type MenuCommand =
         | 'save'
         | 'saveAs'
         | 'addImages'
+        | 'addContactSheet'
         | 'print'
         | 'undo'
         | 'redo'

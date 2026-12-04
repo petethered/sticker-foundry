@@ -2,6 +2,12 @@ import type { ArtStats, BuiltSticker, StickerSettings } from '../../core/sticker
 import type { WorkerRequest, WorkerResponse } from './sticker.worker'
 
 type Pending = { resolve: (r: WorkerResponse) => void }
+/** A request without its id (Omit over each member of the union). */
+type UnsentRequest = WorkerRequest extends infer R
+  ? R extends WorkerRequest
+    ? Omit<R, 'reqId'>
+    : never
+  : never
 
 /** A small pool of sticker workers; each request goes to the least busy one. */
 class StickerWorkers {
@@ -27,7 +33,7 @@ class StickerWorkers {
     return this.workers.reduce((a, b) => (b.busy < a.busy ? b : a))
   }
 
-  private run(req: Omit<WorkerRequest, 'reqId'>): Promise<WorkerResponse> {
+  private run(req: UnsentRequest): Promise<WorkerResponse> {
     const reqId = this.next++
     const slot = this.pick()
     slot.busy++
@@ -43,6 +49,14 @@ class StickerWorkers {
     if ('error' in r) throw new Error(r.error)
     if (r.kind !== 'build') throw new Error('unexpected worker reply')
     return r.pieces
+  }
+
+  /** Splits a contact sheet into one PNG per sticker, in reading order. */
+  async split(bytes: Uint8Array): Promise<Uint8Array[]> {
+    const r = await this.run({ kind: 'split', bytes })
+    if ('error' in r) throw new Error(r.error)
+    if (r.kind !== 'split') throw new Error('unexpected worker reply')
+    return r.pngs
   }
 
   async stats(bytes: Uint8Array, settings: StickerSettings): Promise<ArtStats> {

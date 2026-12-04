@@ -51,7 +51,9 @@ const stickerSettings = z.object({
   rimFill,
   bleedMm: z.number(),
   smoothing: z.number(),
-  corners: z.enum(['rounded', 'sharp'])
+  corners: z.enum(['rounded', 'sharp']),
+  // projects saved before this setting existed are unturned
+  rotationDeg: z.number().default(0)
 })
 const pageSpec = z.object({
   printableWidthMm: z.number(),

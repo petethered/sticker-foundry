@@ -559,3 +559,38 @@ export function fullWidthArtHeight(
   const byLength = (pageLength(page) - 2 * page.edgeMm - pad) / artH
   return artHeightMm * Math.min(byWidth, byLength)
 }
+
+/** Share of the largest size that fits that an oversized sticker is shrunk to (rounding headroom). */
+const FIT_SHARE = 0.99
+
+/**
+ * When a sticker is too big for one label of this page, in either orientation, the art height
+ * that makes it the largest that fits (0.1 mm steps); null when it already fits. `pieces` are
+ * the sticker's pieces built at `artHeightMm`; `padMm` is the rim plus bleed on one side, which
+ * does not scale with the art. Also null when even the rim and bleed alone don't fit.
+ */
+export function oversizeFitHeight(
+  artHeightMm: number,
+  pieces: { wMm: number; hMm: number }[],
+  padMm: number,
+  page: PageSpec
+): number | null {
+  const w = page.printableWidthMm - 2 * page.edgeMm
+  const l = pageLength(page) - 2 * page.edgeMm
+  const fits = (p: { wMm: number; hMm: number }): boolean =>
+    (p.wMm <= w + EPS && p.hMm <= l + EPS) || (p.hMm <= w + EPS && p.wMm <= l + EPS)
+  if (pieces.every(fits)) return null
+  const pad = 2 * padMm
+  // the rim and bleed alone fill the label: no art size fits
+  if (Math.min(w, l) - pad <= 0) return null
+  const scale = Math.min(
+    ...pieces.map((p) => {
+      const artW = Math.max(EPS, p.wMm - pad),
+        artH = Math.max(EPS, p.hMm - pad)
+      const upright = Math.min((w - pad) / artW, (l - pad) / artH)
+      const turned = Math.min((w - pad) / artH, (l - pad) / artW)
+      return Math.max(upright, turned)
+    })
+  )
+  return Math.floor(artHeightMm * scale * FIT_SHARE * 10) / 10 || null
+}

@@ -5,6 +5,8 @@ import { footprintOf, useStore } from '../store'
 import { inToMm, mmToIn } from '../../../core/units'
 import { Row, Section, Select, Slider } from './fields'
 import { mm } from '../copy'
+import { Icon } from './Icon'
+import { turnDeg } from '../../../core/image/rotate'
 
 const toHex = (rgb: [number, number, number]): string =>
   '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('')
@@ -96,6 +98,40 @@ export function StickerPanel(): React.JSX.Element | null {
           Make all this height
         </button>
       )}
+      <Row
+        label="Rotation"
+        hint="Turns the art itself, at the same size. Rotate on the label turns one copy."
+      >
+        <Slider
+          name="rotationDeg"
+          value={s.rotationDeg}
+          min={-180}
+          max={180}
+          step={1}
+          onChange={(v) => set({ rotationDeg: v })}
+          format={(v) => `${v}°`}
+        />
+      </Row>
+      <div className="button-row">
+        <button
+          type="button"
+          className="button small"
+          aria-label="Turn left 90°"
+          onClick={() => set({ rotationDeg: turnDeg(s.rotationDeg, -90) })}
+        >
+          <Icon name="rotate-left" size={14} />
+          Turn left
+        </button>
+        <button
+          type="button"
+          className="button small"
+          aria-label="Turn right 90°"
+          onClick={() => set({ rotationDeg: turnDeg(s.rotationDeg, 90) })}
+        >
+          <Icon name="rotate" size={14} />
+          Turn right
+        </button>
+      </div>
       <Row label="Rim">
         <Slider
           name="rimMm"

@@ -28,12 +28,24 @@ src/
 
 `core/sticker.ts` `buildStickers(rgba, settings)` turns one decoded image into one or more `BuiltSticker` pieces:
 
-1. **Background:** removes a flat background when the image has no transparency, and peels an existing white die-cut border off sticker mockups (shadow, background, old border).
+1. **Background:** removes a flat background when the image has no transparency, and peels an existing white die-cut border off sticker mockups (shadow, background, old border). The art is then turned by `rotationDeg`, keeping its scale.
 2. **Mask:** alpha threshold, speck removal, optional hole filling, leaving out tiny pieces, and joining or separating disconnected parts.
 3. **Cut line:** traced around the mask (`geometry/contour.ts`), simplified and smoothed, or replaced by a shape preset (circle, rounded rectangle, square).
 4. **Finish:** rim offset and fill (white, a colour, or extended edge pixels), plus bleed past the cut so small misregistration shows no white sliver. The work resolution is 600 dpi.
 
+When a built sticker is too big for one label in either orientation, the store shrinks its art height to the largest that fits (`oversizeFitHeight` in `core/layout/pack.ts`) and says so in the notice banner. It checks when a build finishes and whenever the project changes (a narrower material or shorter sheet rebuilds nothing). The shrink replaces the current undo step rather than adding one, so it joins the edit that caused it.
+
 This runs off the UI thread: `renderer/src/sticker.worker.ts`, through a small pool in `stickerPool.ts`. The store keeps a `Build` per sticker (`building`, `ok` or `error`) and rebuilds when its settings change.
+
+## Contact sheets
+
+`core/image/contactSheet.ts` `splitContactSheet(rgba)` cuts one image holding many stickers into one image per sticker, which are then added like any other image (named `<sheet> 1.png`, `<sheet> 2.png` and so on):
+
+1. **Cells:** a recursive XY-cut on rows and columns of one flat color. Grid lines and dark gutters are cut out at any width, background gaps only when wide enough. A flat row across a flat-colored shape is told apart from a grid line by what lies on both sides of it.
+2. **Stickers:** in each cell, the art (out of reach of a background flood fill and clearly not background colored), without line and card-corner leftovers at the cell's edge, holes filled, grouped across small gaps. Pieces much smaller than the largest sticker are attached to a nearby sticker or left out.
+3. **Crops:** each sticker is cropped at full resolution, and everything but its art and the art's anti-aliased edge is painted flat background, so old borders, shadows and neighbours don't reach the sticker pipeline.
+
+It runs in the sticker worker (`split` request), which also encodes the crops as PNG.
 
 ## Layout
 

@@ -128,3 +128,11 @@ test('device values in a project file are validated (Review: malformed jobs)', (
   expect(bad((p) => (p.page.length = { mode: 'fixed', mm: 400 }))).toBe('invalid')
   expect(bad((p) => (p.sheet.lengthMm = 5))).toBe('invalid')
 })
+
+test('stickers saved before rotation existed open unturned', () => {
+  const old = structuredClone(sample()) as unknown as {
+    stickers: { settings: Record<string, unknown> }[]
+  }
+  for (const s of old.stickers) delete s.settings.rotationDeg
+  expect(migrate(old).stickers.map((s) => s.settings.rotationDeg)).toEqual([0, 0])
+})

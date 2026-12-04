@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encode } from 'fast-png'
 import { expect, test } from '@playwright/test'
-import { clickMenu, discPng, dropDisc, launch } from './helpers'
+import { clickMenu, contactSheetPng, discPng, dropDisc, launch } from './helpers'
 
 test('dropping a transparent PNG makes one sticker on one label', async () => {
   const { app, page } = await launch()
@@ -51,11 +51,11 @@ test('save, start a new project, and open it again', async () => {
   }, file)
   await dropDisc(page)
   await expect(page.locator('[data-sticker]')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await clickMenu(app, ['File', 'Save'])
   await expect(page.getByText('test.icstudio')).toBeVisible()
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await clickMenu(app, ['File', 'New'])
   await expect(page.locator('[data-sticker]')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Open…' }).click()
+  await clickMenu(app, ['File', 'Open…'])
   await expect(page.locator('[data-sticker]')).toHaveCount(1)
   await expect(page.getByText(/Labels: 1,/)).toBeVisible({ timeout: 20_000 })
   await app.close()
@@ -67,7 +67,7 @@ test('a user material (with its calibration) stays available after New', async (
   await page.getByRole('button', { name: 'Duplicate' }).click()
   const select = page.locator('[data-setting=material]')
   await expect(select).toHaveValue(/gloss-paper-dye-/)
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await clickMenu(app, ['File', 'New'])
   await expect(select.locator('option', { hasText: 'Gloss paper (dye) copy' })).toHaveCount(1)
   await app.close()
 })
@@ -133,17 +133,17 @@ test('a HEIC photo becomes an upright sticker', async () => {
 
 test('New on an unsaved project asks first: Cancel keeps it, Don’t save discards it', async () => {
   const { app, page } = await launch()
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await clickMenu(app, ['File', 'New'])
   await expect(page.getByRole('dialog')).toHaveCount(0) // nothing to lose yet
   await dropDisc(page)
   await expect(page.locator('[data-sticker]')).toHaveCount(1)
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await clickMenu(app, ['File', 'New'])
   const dialog = page.getByRole('dialog', { name: /Save changes/ })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-sticker]')).toHaveCount(1)
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await clickMenu(app, ['File', 'New'])
   await dialog.getByRole('button', { name: 'Don’t save' }).click()
   await expect(page.locator('[data-sticker]')).toHaveCount(0)
   await app.close()
@@ -159,7 +159,7 @@ test('Save in the unsaved-changes dialog saves, then carries on', async () => {
     })) as typeof dialog.showSaveDialog
   }, file)
   await dropDisc(page)
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await clickMenu(app, ['File', 'New'])
   await page
     .getByRole('dialog', { name: /Save changes/ })
     .getByRole('button', { name: 'Save', exact: true })
@@ -335,7 +335,7 @@ test('with no printer set up, stickers can still be made and saved', async () =>
   await dropDisc(page)
   await expect(page.getByText(/Labels: 1,/)).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('button.send')).toBeDisabled()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await clickMenu(app, ['File', 'Save'])
   await expect(page.getByText('no-printer.icstudio')).toBeVisible()
   expect(readFileSync(file).length).toBeGreaterThan(0)
   await app.close()
@@ -386,5 +386,65 @@ test('Open Recent brings a saved project back after New', async () => {
   await expect(page.locator('[data-sticker]')).toHaveCount(0)
   await clickMenu(app, ['File', 'Open Recent', 'recent.icstudio'])
   await expect(page.locator('[data-sticker]')).toHaveCount(1)
+  await app.close()
+})
+
+test('Add contact sheet makes one sticker per cell, without the grid lines', async () => {
+  const { app, page } = await launch()
+  await page.setInputFiles('input[type=file][data-add-contact-sheet]', {
+    name: 'sheet.png',
+    mimeType: 'image/png',
+    buffer: contactSheetPng()
+  })
+  await expect(page.locator('[data-sticker]')).toHaveCount(6, { timeout: 20_000 })
+  await expect(page.locator('[data-sticker]').first()).toContainText('sheet 1.png')
+  await expect(page.locator('[data-error]')).toHaveCount(0)
+  // each cell's disc is 120 px of a 400 px sheet; cut alone it is about as wide as tall
+  const row = page.locator('[data-sticker]').first()
+  await expect(row).toHaveAttribute('data-cut-width-mm', /\d/, { timeout: 20_000 })
+  const size = await row.getByText(/\d+(\.\d+)? × \d+(\.\d+)? mm/).textContent()
+  const [w, h] = size!.match(/[\d.]+/g)!.map(Number)
+  expect(w / h).toBeGreaterThan(0.9)
+  expect(w / h).toBeLessThan(1.1)
+  await app.close()
+})
+
+test('a sticker too big for the label is set to the largest size that fits, with a notice', async () => {
+  const { app, page } = await launch()
+  await dropDisc(page)
+  await expect(page.getByText(/Labels: 1,/)).toBeVisible({ timeout: 20_000 })
+  await page.locator('[data-setting=heightMm]').fill('400')
+  await expect(page.getByRole('alert')).toContainText('largest size that fits', {
+    timeout: 20_000
+  })
+  await expect(page.getByRole('list', { name: 'Stickers that don’t fit' })).toHaveCount(0)
+  const height = Number(await page.locator('[data-setting=heightMm]').inputValue())
+  expect(height).toBeLessThan(400)
+  expect(height).toBeGreaterThan(80)
+  // one Undo goes back to before the oversized edit, not to the size that can't print
+  // (out of the field: inside it, Undo undoes the typing)
+  await page.locator('[data-setting=heightMm]').blur()
+  await clickMenu(app, ['Edit', 'Undo'])
+  await expect(page.locator('[data-setting=heightMm]')).toHaveValue('50')
+  await app.close()
+})
+
+test('turning a sticker 90° swaps its width and height', async () => {
+  const { app, page } = await launch()
+  await page.setInputFiles('input[type=file][data-add-images]', {
+    name: 'wide.png',
+    mimeType: 'image/png',
+    buffer: contactSheetPng()
+  })
+  const row = page.locator('[data-sticker]')
+  const size = async (): Promise<number[]> =>
+    (await row.getByText(/\d+(\.\d+)? × \d+(\.\d+)? mm/).textContent())!
+      .match(/[\d.]+/g)!
+      .map(Number)
+  await expect(row).toHaveAttribute('data-cut-width-mm', /\d/, { timeout: 20_000 })
+  const [w, h] = await size()
+  await page.getByRole('button', { name: 'Turn right 90°' }).click()
+  await expect.poll(async () => (await size())[0], { timeout: 20_000 }).toBeCloseTo(h, 0)
+  expect((await size())[1]).toBeCloseTo(w, 0)
   await app.close()
 })

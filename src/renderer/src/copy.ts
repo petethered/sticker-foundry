@@ -30,3 +30,7 @@ export function ipcErrorText(e: unknown): string {
 }
 
 export const mm = (v: number): string => `${v.toFixed(1)} mm`
+
+/** Why a sticker's size changed by itself: it was too big for the label. */
+export const shrunkToFitText = (name: string, artHeightMm: number): string =>
+  `${name} was too big for the label, so it’s now the largest size that fits (Art height ${mm(artHeightMm)}).`

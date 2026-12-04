@@ -6,6 +6,7 @@ import {
   fitScale,
   fullWidthArtHeight,
   insideUsable,
+  oversizeFitHeight,
   packLabels,
   type PackItem,
   type Placed
@@ -224,4 +225,25 @@ test('fullWidthArtHeight stops at the longest label a tall sticker allows', () =
   const fixed4in = { ...DEFAULT_PAGE, length: { mode: 'fixed' as const, mm: 101.6 } }
   const h = fullWidthArtHeight(40, { wMm: 14, hMm: 44 }, 2, fixed4in)
   expect(h + 4).toBeCloseTo(101.6 - 2 * DEFAULT_PAGE.edgeMm, 6)
+})
+
+test('oversizeFitHeight shrinks a sticker too big for the label to the largest that fits', () => {
+  const page = { ...DEFAULT_PAGE, length: { mode: 'fixed' as const, mm: 100 } }
+  const w = page.printableWidthMm - 2 * page.edgeMm
+  expect(oversizeFitHeight(50, [{ wMm: 40, hMm: 52 }], 1, page)).toBeNull()
+  // 150 × 78 mm art + 1 mm pad a side fits neither way; turned, it can be largest
+  const h = oversizeFitHeight(150, [{ wMm: 80, hMm: 152 }], 1, page)!
+  const scaled = { w: (78 * h) / 150 + 2, h: h + 2 }
+  const l = 100 - 2 * page.edgeMm
+  expect(scaled.h).toBeLessThanOrEqual(w) // its height runs across the label
+  expect(scaled.w).toBeLessThanOrEqual(l)
+  expect(scaled.h).toBeGreaterThan(w * 0.97)
+  // too wide in both orientations on an auto-length label: the width limits it
+  const wide = oversizeFitHeight(100, [{ wMm: 402, hMm: 202 }], 1, DEFAULT_PAGE)!
+  expect(wide / 2 + 2).toBeLessThanOrEqual(w)
+})
+
+test('oversizeFitHeight gives up when the rim and bleed alone fill the label', () => {
+  const page = { ...DEFAULT_PAGE, length: { mode: 'fixed' as const, mm: 20 } }
+  expect(oversizeFitHeight(50, [{ wMm: 60, hMm: 60 }], 12, page)).toBeNull()
 })

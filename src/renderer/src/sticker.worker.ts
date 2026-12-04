@@ -6,14 +6,17 @@ import {
   type BuiltSticker,
   type StickerSettings
 } from '../../core/sticker'
+import { splitContactSheet } from '../../core/image/contactSheet'
 import type { Rgba } from '../../core/types'
 
 export type WorkerRequest =
   | { reqId: number; kind: 'build'; bytes: Uint8Array; settings: StickerSettings }
   | { reqId: number; kind: 'stats'; bytes: Uint8Array; settings: StickerSettings }
+  | { reqId: number; kind: 'split'; bytes: Uint8Array }
 export type WorkerResponse =
   | { reqId: number; kind: 'build'; pieces: BuiltSticker[] }
   | { reqId: number; kind: 'stats'; stats: ArtStats }
+  | { reqId: number; kind: 'split'; pngs: Uint8Array[] }
   | { reqId: number; error: string }
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope
@@ -32,6 +35,19 @@ async function decode(bytes: Uint8Array): Promise<Rgba> {
   return { width: img.width, height: img.height, data: img.data }
 }
 
+async function encodePng(img: Rgba): Promise<Uint8Array> {
+  const canvas = new OffscreenCanvas(img.width, img.height)
+  const g = canvas.getContext('2d')
+  if (!g) throw new Error('Could not write the image (no 2D canvas).')
+  g.putImageData(
+    new ImageData(img.data as Uint8ClampedArray<ArrayBuffer>, img.width, img.height),
+    0,
+    0
+  )
+  const blob = await canvas.convertToBlob({ type: 'image/png' })
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
 ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const req = e.data
   try {
@@ -42,6 +58,14 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         kind: 'stats',
         stats: artStats(src, req.settings)
       } satisfies WorkerResponse)
+      return
+    }
+    if (req.kind === 'split') {
+      const pngs = await Promise.all(splitContactSheet(src).map((p) => encodePng(p.image)))
+      ctx.postMessage(
+        { reqId: req.reqId, kind: 'split', pngs } satisfies WorkerResponse,
+        pngs.map((p) => p.buffer as ArrayBuffer)
+      )
       return
     }
     const pieces = buildStickers(src, req.settings)

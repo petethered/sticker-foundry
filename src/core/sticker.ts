@@ -6,7 +6,16 @@ import {
   removePaleSlivers,
   restoreWhiteArt
 } from './image/background'
-import { cleanHalo, downscale, fillOutside, padImage, padMask, type RimFill } from './image/finish'
+import {
+  cleanHalo,
+  cropImage,
+  cropMask,
+  downscale,
+  fillOutside,
+  padImage,
+  padMask,
+  type RimFill
+} from './image/finish'
 import {
   alphaMask,
   closeMask,
@@ -18,6 +27,7 @@ import {
   removeSpecks,
   removeTinyPieces
 } from './image/mask'
+import { rotateImage, rotateMask } from './image/rotate'
 import { simplifyPath, smoothPath, traceOuter } from './geometry/contour'
 import { circlePath, rasterizePath, rectPath, roundRectPath } from './geometry/shapes'
 import type { Mask, Path, Rgba } from './types'
@@ -50,6 +60,8 @@ export interface StickerSettings {
   smoothing: number
   /** rounded = 2 Chaikin iterations on the traced cut. */
   corners: 'rounded' | 'sharp'
+  /** Turns the art clockwise, degrees. Its scale stays: heightMm is the unturned image's height. */
+  rotationDeg: number
 }
 
 export const DEFAULT_SETTINGS: StickerSettings = {
@@ -68,7 +80,8 @@ export const DEFAULT_SETTINGS: StickerSettings = {
   rimFill: { kind: 'white' },
   bleedMm: 0.75,
   smoothing: 0.5,
-  corners: 'rounded'
+  corners: 'rounded',
+  rotationDeg: 0
 }
 
 /** Notes shown under a sticker. 'border-removed' is informational: an old white border was peeled off. */
@@ -118,26 +131,6 @@ function hasTransparency(img: Rgba, threshold: number): boolean {
   return false
 }
 
-function cropImage(img: Rgba, x0: number, y0: number, x1: number, y1: number): Rgba {
-  const w = x1 - x0,
-    h = y1 - y0
-  const out: Rgba = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }
-  for (let y = 0; y < h; y++)
-    out.data.set(
-      img.data.subarray(((y + y0) * img.width + x0) * 4, ((y + y0) * img.width + x1) * 4),
-      y * w * 4
-    )
-  return out
-}
-
-function cropMask(m: Mask, x0: number, y0: number, x1: number, y1: number): Mask {
-  const w = x1 - x0,
-    out = emptyMask(w, y1 - y0)
-  for (let y = 0; y < out.height; y++)
-    out.data.set(m.data.subarray((y + y0) * m.width + x0, (y + y0) * m.width + x1), y * w)
-  return out
-}
-
 /**
  * Prepares the work image and the cleaned art mask (steps 1-4 of the pipeline).
  * The image is downscaled to 600 dpi at its print height, or to fit `maxDimPx` when given.
@@ -179,7 +172,17 @@ export function prepareArt(
       peeled = true
     }
   }
+  // Scale from the unturned image, so turning the art doesn't resize it.
   const pxPerMm = img.height / s.heightMm
+  // Turned after the background steps, which look for it along the image's own edges.
+  if (s.rotationDeg) {
+    img = rotateImage(img, s.rotationDeg)
+    if (background)
+      background = {
+        before: rotateImage(background.before, s.rotationDeg),
+        cleared: rotateMask(background.cleared, s.rotationDeg)
+      }
+  }
   const { mask: despecked, removed } = removeSpecks(
     alphaMask(img, s.alphaThreshold),
     s.speckMinAreaMm2 * pxPerMm * pxPerMm
@@ -335,18 +338,19 @@ const STATS_MAX_PX = 150
 
 /**
  * Cheap pre-pass (≤ 150 px) measuring the cleaned art: aspect (w/h of the mask's bounding box),
- * fillRatio (mask pixels / box pixels), and heightFrac (box height / image height).
+ * fillRatio (mask pixels / box pixels), and heightFrac (box height / the unturned image's height,
+ * which is what heightMm sizes).
  * Throws StickerError('empty') like buildStickers.
  */
 export type ArtStats = { aspect: number; fillRatio: number; heightFrac: number }
 
 export function artStats(src: Rgba, s: StickerSettings): ArtStats {
-  const { mask } = prepareArt(src, s, STATS_MAX_PX)
+  const { mask, pxPerMm } = prepareArt(src, s, STATS_MAX_PX)
   const b = maskBounds(mask)
   if (!b) throw new StickerError('empty')
   const bw = b.x1 - b.x0,
     bh = b.y1 - b.y0
   let n = 0
   for (const v of mask.data) n += v
-  return { aspect: bw / bh, fillRatio: n / (bw * bh), heightFrac: bh / mask.height }
+  return { aspect: bw / bh, fillRatio: n / (bw * bh), heightFrac: bh / (pxPerMm * s.heightMm) }
 }

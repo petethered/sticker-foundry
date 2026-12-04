@@ -40,6 +40,11 @@ export function fileMenuItems(
     },
     { type: 'separator' },
     { label: 'Add Images…', accelerator: 'CmdOrCtrl+I', click: send('addImages') },
+    {
+      label: 'Add Contact Sheet…',
+      accelerator: 'Shift+CmdOrCtrl+I',
+      click: send('addContactSheet')
+    },
     { type: 'separator' },
     { label: 'Save', accelerator: 'CmdOrCtrl+S', click: send('save') },
     { label: 'Save As…', accelerator: 'Shift+CmdOrCtrl+S', click: send('saveAs') },

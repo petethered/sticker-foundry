@@ -4,7 +4,7 @@ import { coverRect, labelCutPaths } from '../../../core/render/labelPdf'
 import type { BuiltSticker } from '../../../core/sticker'
 import type { Rgba } from '../../../core/types'
 import { inches, unplaceableText } from '../copy'
-import { stickerOfPiece, useStore } from '../store'
+import { fitPage, stickerOfPiece, useStore } from '../store'
 import { CANVAS } from '../theme'
 import { MM_PER_IN } from '../../../core/units'
 import { Icon } from './Icon'
@@ -276,9 +276,7 @@ export function Preview(): React.JSX.Element {
 
   const sheetMode = project.layoutMode === 'sheet'
   /** The label length stickers must fit: the sheet length, a fixed length, or the 12 in maximum. */
-  const limitPage = sheetMode
-    ? { ...project.page, length: { mode: 'fixed' as const, mm: project.sheet.lengthMm } }
-    : project.page
+  const limitPage = fitPage(project)
   const limitLength =
     limitPage.length.mode === 'fixed' ? limitPage.length.mm : limitPage.maxLengthMm
   const scaleToFit = (pid: string): void => {

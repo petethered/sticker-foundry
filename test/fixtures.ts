@@ -194,3 +194,15 @@ export function loadSample(name: string): Rgba {
       data[i * 4 + c] = c < p.channels ? Number(p.data[i * p.channels + c]) : 255
   return { width: p.width, height: p.height, data }
 }
+
+/** An opaque image of one color. */
+export function solid(w: number, h: number, rgb: Rgb): Rgba {
+  const img = blank(w, h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) setPx(img, x, y, rgb)
+  return img
+}
+
+/** Paints an opaque rectangle [x0, x1) × [y0, y1). */
+export function rect(img: Rgba, x0: number, y0: number, x1: number, y1: number, rgb: Rgb): void {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) setPx(img, x, y, rgb)
+}

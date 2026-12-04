@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { History } from '../../core/history'
 import {
   expandQuantities,
+  oversizeFitHeight,
   packLabels,
   type LayoutResult,
   type PackItem,
@@ -24,6 +25,7 @@ import {
   type StickerSettings
 } from '../../core/sticker'
 import { backgroundFormat, type Background } from '../../core/render/labelPdf'
+import { shrunkToFitText } from './copy'
 import { HEIC_FILE, storedExt } from '../../shared/images'
 import { stickerWorkers } from './stickerPool'
 
@@ -73,6 +75,8 @@ export interface StoreState {
   loadLibrary(): Promise<void>
   /** Adds images as stickers, converting HEIC photos first. */
   addFiles(files: { name: string; bytes: Uint8Array }[]): Promise<void>
+  /** Splits each contact sheet into its stickers and adds them, one image each. */
+  addContactSheets(files: { name: string; bytes: Uint8Array }[]): Promise<void>
   updateSettings(id: string | 'all', partial: Partial<StickerSettings>): void
   setQty(id: string, qty: number): void
   removeSticker(id: string): void
@@ -149,8 +153,26 @@ async function bakeBackground(
   return { bytes: new Uint8Array(await blob.arrayBuffer()), ext: png ? '.png' : '.jpg' }
 }
 
+/** The files as the app can decode them (HEIC photos converted), and the names it couldn't read. */
+async function decodableFiles(
+  files: { name: string; bytes: Uint8Array }[]
+): Promise<{ files: { name: string; bytes: Uint8Array }[]; failed: string[] }> {
+  if (!files.some((f) => HEIC_FILE.test(f.name))) return { files, failed: [] }
+  return window.icolor.readableImages(files)
+}
+
+const unreadableText = (names: string[]): string =>
+  `Could not read ${names.join(', ')}. Try exporting it as PNG or JPEG.`
+
 const newId = (): string => Math.random().toString(36).slice(2, 10)
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/** The label every sticker must fit on: in Sheet mode one sheet long, else the project's page. */
+export function fitPage(project: Project): PageSpec {
+  return project.layoutMode === 'sheet'
+    ? { ...project.page, length: { mode: 'fixed', mm: project.sheet.lengthMm } }
+    : project.page
+}
 
 /** Least bleed over a sheet background, mm: the rim runs this far past the cut, so a cut a little off never shows background on the sticker. */
 export const BACKGROUND_BLEED_MM = 1
@@ -267,9 +289,67 @@ export const useStore = create<StoreState>((set, get) => {
       .then((result) => {
         if (builtKeys.get(s.id) !== key) return // superseded by a newer build
         set({ built: new Map(get().built).set(s.id, result) })
+        if (result.status === 'ok') builtFor.set(s.id, settings)
+        if (result.status === 'ok' && fitOversized(s.id, settings, result.pieces)) return
         if (result.status === 'ok' && refineFromBuild(s, settings, result.pieces[0])) return
         get().relayout()
       })
+  }
+
+  /** How many times in a row each sticker has been shrunk to fit (bounded to avoid loops); reset when its height is set by hand or a project opens. */
+  const shrinks = new Map<string, number>()
+  /** The settings each sticker's current build was made with. */
+  const builtFor = new Map<string, StickerSettings>()
+
+  /**
+   * Fits every built sticker to the label. Builds catch a sticker that grew; this catches a
+   * label that shrank (another material, a shorter sheet), which rebuilds nothing.
+   * Returns true when a sticker was shrunk (and syncBuilds has run again).
+   */
+  const fitAll = (): boolean => {
+    for (const s of get().project.stickers) {
+      const b = get().built.get(s.id)
+      const settings = builtFor.get(s.id)
+      if (b?.status === 'ok' && settings && fitOversized(s.id, settings, b.pieces)) return true
+    }
+    return false
+  }
+
+  /**
+   * A sticker too big for the label is shrunk to the largest size that fits, with a notice. The
+   * change joins the edit that made it too big (or the opened project), so Undo doesn't bring
+   * back a size that can't print. Returns true when it changed the project.
+   */
+  const fitOversized = (id: string, settings: StickerSettings, pieces: BuiltSticker[]): boolean => {
+    const { project, history } = get()
+    if (project.layoutMode === 'sheet' && project.sheet.sizing === 'auto') return false
+    const sticker = project.stickers.find((s) => s.id === id)
+    if (!sticker || sticker.settings.heightMm !== settings.heightMm) return false
+    const height = oversizeFitHeight(
+      settings.heightMm,
+      pieces.map((p) => ({ wMm: p.widthMm, hMm: p.heightMm })),
+      settings.rimMm + settings.bleedMm,
+      fitPage(project)
+    )
+    const tries = shrinks.get(id) ?? 0
+    if (height === null || height >= settings.heightMm || tries >= 3) {
+      shrinks.delete(id)
+      return false
+    }
+    shrinks.set(id, tries + 1)
+    const next = {
+      ...project,
+      stickers: project.stickers.map((s) =>
+        s.id === id ? { ...s, settings: { ...s.settings, heightMm: height } } : s
+      )
+    }
+    history.replace(next)
+    set({
+      project: next,
+      notice: shrunkToFitText(sticker.name, height)
+    })
+    syncBuilds()
+    return true
   }
 
   /** How many times each image's estimate has been corrected from a real build (bounded to avoid loops). */
@@ -354,7 +434,7 @@ export const useStore = create<StoreState>((set, get) => {
     syncSheet()
     const { project, images, sheet } = get()
     const ids = new Set(project.stickers.map((s) => s.id))
-    for (const m of [builtKeys, statsKeys])
+    for (const m of [builtKeys, statsKeys, builtFor, shrinks])
       for (const id of [...m.keys()]) if (!ids.has(id)) m.delete(id)
     for (const s of project.stickers) {
       const bytes = images.get(s.image)
@@ -382,6 +462,7 @@ export const useStore = create<StoreState>((set, get) => {
     const stats = new Map(get().stats)
     for (const id of [...stats.keys()]) if (!ids.has(id)) stats.delete(id)
     set({ built, stats })
+    if (fitAll()) return
     get().relayout()
   }
 
@@ -441,6 +522,8 @@ export const useStore = create<StoreState>((set, get) => {
       for (const m of project.userMaterials as Material[])
         if (!known.has(m.id)) void get().saveMaterial(m)
       builtKeys.clear()
+      builtFor.clear()
+      shrinks.clear()
       statsKeys.clear()
       lastEdit = { key: '', at: 0 }
       set({
@@ -517,13 +600,8 @@ export const useStore = create<StoreState>((set, get) => {
     },
 
     async addFiles(dropped) {
-      let files = dropped
-      if (dropped.some((f) => HEIC_FILE.test(f.name))) {
-        const r = await window.icolor.readableImages(dropped)
-        files = r.files
-        if (r.failed.length)
-          set({ notice: `Could not read ${r.failed.join(', ')}. Try exporting it as PNG or JPEG.` })
-      }
+      const { files, failed } = await decodableFiles(dropped)
+      if (failed.length) set({ notice: unreadableText(failed) })
       const { project, images } = get()
       const nextImages = new Map(images)
       const added: Project['stickers'] = []
@@ -543,6 +621,30 @@ export const useStore = create<StoreState>((set, get) => {
       if (added.length === 0) return
       set({ images: nextImages, selected: added[0].id })
       get().setProject({ ...project, stickers: [...project.stickers, ...added] })
+    },
+
+    async addContactSheets(sheets) {
+      const { files, failed } = await decodableFiles(sheets)
+      // every problem goes into one notice, so one sheet's doesn't hide another's
+      const problems = failed.length ? [unreadableText(failed)] : []
+      const pieces: { name: string; bytes: Uint8Array }[] = []
+      const empty: string[] = []
+      for (const sheet of files) {
+        try {
+          const pngs = await stickerWorkers.split(sheet.bytes)
+          if (pngs.length === 0) empty.push(sheet.name)
+          const base = sheet.name.replace(/\.[^.]+$/, '')
+          pngs.forEach((bytes, k) => pieces.push({ name: `${base} ${k + 1}.png`, bytes }))
+        } catch (e) {
+          problems.push(`Could not split ${sheet.name}: ${errorText(e)}`)
+        }
+      }
+      if (empty.length)
+        problems.push(
+          `Found no stickers in ${empty.join(', ')}. Try Add images to use it as one sticker.`
+        )
+      if (problems.length) set({ notice: problems.join(' ') })
+      await get().addFiles(pieces)
     },
 
     async setBackground(file) {
@@ -571,6 +673,8 @@ export const useStore = create<StoreState>((set, get) => {
 
     updateSettings(id, partial) {
       const { project } = get()
+      if ('heightMm' in partial)
+        for (const s of project.stickers) if (id === 'all' || s.id === id) shrinks.delete(s.id)
       const stickers = project.stickers.map((s) =>
         id === 'all' || s.id === id ? { ...s, settings: { ...s.settings, ...partial } } : s
       )

@@ -58,3 +58,22 @@ export async function clickMenu(app: ElectronApplication, path: string[]): Promi
     item!.click(undefined, BrowserWindow.getAllWindows()[0])
   }, path)
 }
+
+/** A white 3 × 2 contact sheet: six discs in cells drawn with black grid lines. */
+export function contactSheetPng(): Buffer {
+  const w = 600,
+    h = 400,
+    data = new Uint8Array(w * h * 4).fill(255)
+  const line = (x: number, y: number): boolean =>
+    [0, 198, 398, 596].some((v) => x >= v && x < v + 4) ||
+    [0, 198, 396].some((v) => y >= v && y < v + 4)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const cx = 100 + 200 * Math.floor(x / 200),
+        cy = 100 + 198 * Math.floor(y / 200)
+      if (line(x, y)) data.set([10, 10, 10, 255], (y * w + x) * 4)
+      else if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= 60)
+        data.set([40, 90 + (x >> 4), 200, 255], (y * w + x) * 4)
+    }
+  return Buffer.from(encode({ width: w, height: h, data, channels: 4, depth: 8 }))
+}

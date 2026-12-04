@@ -170,3 +170,24 @@ export function maskBounds(m: Mask): { x0: number; y0: number; x1: number; y1: n
       }
   return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 }
 }
+
+/** Bounding box [x0, x1) × [y0, y1) of each label 1..count from labelComponents (index 0 unused). */
+export function componentBounds(
+  labels: Int32Array,
+  count: number,
+  width: number,
+  height: number
+): { x0: number; y0: number; x1: number; y1: number }[] {
+  const boxes = Array.from({ length: count + 1 }, () => ({ x0: width, y0: height, x1: 0, y1: 0 }))
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const k = labels[y * width + x]
+      if (!k) continue
+      const b = boxes[k]
+      if (x < b.x0) b.x0 = x
+      if (y < b.y0) b.y0 = y
+      if (x + 1 > b.x1) b.x1 = x + 1
+      if (y + 1 > b.y1) b.y1 = y + 1
+    }
+  return boxes
+}

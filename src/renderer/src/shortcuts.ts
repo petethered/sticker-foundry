@@ -60,6 +60,15 @@ function runMenuCommand(command: MenuCommand): void {
         .catch((e: unknown) =>
           s.setNotice(`Could not add those images: ${e instanceof Error ? e.message : String(e)}`)
         )
+    case 'addContactSheet':
+      return void window.icolor
+        .pickImages()
+        .then(s.addContactSheets)
+        .catch((e: unknown) =>
+          s.setNotice(
+            `Could not add that contact sheet: ${e instanceof Error ? e.message : String(e)}`
+          )
+        )
     case 'print':
       // Only moves focus to the send button: sending stays a deliberate press.
       return document.querySelector<HTMLButtonElement>('[data-send]')?.focus()

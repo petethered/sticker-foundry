@@ -134,3 +134,25 @@ export function downscale(img: Rgba, maxW: number, maxH: number): Rgba {
   flush(cur)
   return out
 }
+
+/** The image within [x0, x1) × [y0, y1). */
+export function cropImage(img: Rgba, x0: number, y0: number, x1: number, y1: number): Rgba {
+  const w = x1 - x0,
+    h = y1 - y0
+  const out: Rgba = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }
+  for (let y = 0; y < h; y++)
+    out.data.set(
+      img.data.subarray(((y + y0) * img.width + x0) * 4, ((y + y0) * img.width + x1) * 4),
+      y * w * 4
+    )
+  return out
+}
+
+/** The mask within [x0, x1) × [y0, y1). */
+export function cropMask(m: Mask, x0: number, y0: number, x1: number, y1: number): Mask {
+  const w = x1 - x0,
+    out = emptyMask(w, y1 - y0)
+  for (let y = 0; y < out.height; y++)
+    out.data.set(m.data.subarray((y + y0) * m.width + x0, (y + y0) * m.width + x1), y * w)
+  return out
+}

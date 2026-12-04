@@ -18,12 +18,17 @@ async function readFiles(
 /** Drags that may carry an image: files from Finder, or a picture/link from a browser. */
 const IMAGE_DRAG = ['Files', 'text/uri-list', 'text/html']
 
-/** Window-wide image drop and paste target plus the "Add images" button (a hidden file input). */
+/**
+ * Window-wide image drop and paste target, plus the "Add images" and "Add contact sheet" buttons
+ * (each a hidden file input).
+ */
 export function DropZone(): React.JSX.Element {
   const addFiles = useStore((s) => s.addFiles)
+  const addContactSheets = useStore((s) => s.addContactSheets)
   const setNotice = useStore((s) => s.setNotice)
   const [over, setOver] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const sheetInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     /**
@@ -111,10 +116,21 @@ export function DropZone(): React.JSX.Element {
 
   return (
     <>
-      <button type="button" className="button small" onClick={() => input.current?.click()}>
-        <Icon name="plus" size={14} />
-        Add images…
-      </button>
+      <div className="add-buttons">
+        <button type="button" className="button small" onClick={() => input.current?.click()}>
+          <Icon name="plus" size={14} />
+          Add images…
+        </button>
+        <button
+          type="button"
+          className="button small"
+          title="One image with many stickers on it, each added as its own sticker"
+          onClick={() => sheetInput.current?.click()}
+        >
+          <Icon name="plus" size={14} />
+          Add contact sheet…
+        </button>
+      </div>
       <input
         ref={input}
         data-add-images
@@ -124,6 +140,18 @@ export function DropZone(): React.JSX.Element {
         hidden
         onChange={(e) => {
           if (e.target.files) void readFiles(e.target.files).then(addFiles)
+          e.target.value = ''
+        }}
+      />
+      <input
+        ref={sheetInput}
+        data-add-contact-sheet
+        type="file"
+        accept={IMAGE_ACCEPT}
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) void readFiles(e.target.files).then(addContactSheets)
           e.target.value = ''
         }}
       />
