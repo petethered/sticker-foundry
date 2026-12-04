@@ -22,7 +22,13 @@ mac:
   target:
     - target: dmg
       arch: arm64
+    # the zip is what the in-app updater downloads (with latest-mac.yml)
+    - target: zip
+      arch: arm64
   category: public.app-category.graphics-design
+  # The zip's name (the dmg sets its own). No spaces: GitHub renames those on upload, and the
+  # updater would no longer find the file latest-mac.yml names.
+  artifactName: Sticker-Foundry-${version}-${arch}-mac.${ext}
   hardenedRuntime: true
   # Electron's V8 needs JIT under the hardened runtime; nothing else is requested.
   entitlements: build/entitlements.mac.plist
@@ -30,6 +36,11 @@ mac:
   # Signing uses the Developer ID in the keychain. Notarization reads APPLE_ID,
   # APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID from the environment (never committed).
   notarize: true
+# Where the in-app updater looks for new versions (latest-mac.yml on the latest release).
+publish:
+  provider: github
+  owner: petethered
+  repo: sticker-foundry
 dmg:
   artifactName: Sticker-Foundry-${version}-arm64.${ext}
 npmRebuild: false

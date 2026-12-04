@@ -55,6 +55,26 @@ spctl -a -vv "dist/mac-arm64/Sticker Foundry.app"      # expect: accepted, sourc
 xcrun stapler validate "dist/mac-arm64/Sticker Foundry.app"
 ```
 
+## Releasing (with in-app updates)
+
+The app updates itself from GitHub releases with electron-updater (`src/main/updater.ts`): it checks at launch, every 4 hours, and on wake or unlock when the last check is an hour old. An update downloads in the background and installs when the user clicks **Restart to update** or next quits, never during a print. Only notarized builds update, and each must be signed with the same Developer ID.
+
+1. Bump the version (`npm version x.y.z --no-git-tag-version`) and commit.
+2. Build with the stored notarization credentials:
+   ```sh
+   APPLE_KEYCHAIN_PROFILE=sticker-foundry npm run dist
+   ```
+   This makes the dmg (for people installing), plus the zip, its blockmap and `latest-mac.yml` (for the updater).
+3. Publish all four to the release:
+   ```sh
+   gh release create vx.y.z dist/Sticker-Foundry-x.y.z-arm64.dmg \
+     dist/Sticker-Foundry-x.y.z-arm64-mac.zip dist/Sticker-Foundry-x.y.z-arm64-mac.zip.blockmap \
+     dist/latest-mac.yml --title "Sticker Foundry x.y.z" --notes-file notes.md
+   ```
+   Without `latest-mac.yml` on the latest release, installed apps don't see the update.
+
+The keychain profile is made once with `xcrun notarytool store-credentials sticker-foundry --apple-id <id> --team-id <team>`; it replaces the three environment variables above.
+
 ## Notes
 
 - The entitlements (`build/entitlements.mac.plist`) are only the JIT pair Electron's V8 needs under the hardened runtime.

@@ -927,6 +927,21 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   overflow-wrap: anywhere;
   color: var(--ink);
 }
+/* an update waiting for a restart: the notice strip, in plain paper rather than error red */
+.update-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 -1px 0 var(--hair);
+  animation: notice-in 0.5s var(--ease);
+}
+.update-text {
+  flex: 1;
+  min-width: 0;
+}
 @keyframes notice-in {
   from {
     opacity: 0;

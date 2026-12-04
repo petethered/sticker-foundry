@@ -78,6 +78,10 @@ export interface IcolorApi {
   answerClose(ok: boolean): void
   /** A menu item was chosen, by click or shortcut. */
   onMenuCommand(cb: (command: MenuCommand) => void): () => void
+  /** An update has downloaded and is installed on restart (or the next quit). */
+  onUpdateReady(cb: (version: string) => void): () => void
+  /** Restarts into the downloaded update; false while labels are being sent to the printer. */
+  installUpdate(): Promise<boolean>
 }
 
 export const IPC = {
@@ -98,5 +102,7 @@ export const IPC = {
   setEdited: 'icolor:set-edited',
   closeRequest: 'icolor:close-request',
   answerClose: 'icolor:answer-close',
-  menuCommand: 'icolor:menu-command'
+  menuCommand: 'icolor:menu-command',
+  updateReady: 'icolor:update-ready',
+  installUpdate: 'icolor:install-update'
 } as const

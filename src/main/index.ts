@@ -4,11 +4,12 @@ import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { IPC, type DroppedFile, type MenuCommand } from '../shared/api'
-import { registerIpc } from './ipc'
 import { MaterialLibrary } from './materials'
 import { fileMenuItems, menuTemplate, type MenuActions } from './menu'
 import { sortOpenedPaths } from './openFiles'
 import { RecentProjects } from './recent'
+import { Updater } from './updater'
+import { isPrinting, registerIpc } from './ipc'
 
 let mainWindow: BrowserWindow | null = null
 let rendererReady = false
@@ -16,6 +17,14 @@ let rendererReady = false
 const pendingFiles: string[] = []
 
 let recent: RecentProjects | null = null
+
+const updater = new Updater({
+  window: () => mainWindow,
+  ready: (version) => {
+    if (mainWindow && rendererReady) mainWindow.webContents.send(IPC.updateReady, version)
+  },
+  printing: isPrinting
+})
 
 /** The renderer reports unsaved changes; while there are some, closing asks it first. */
 let edited = false
@@ -73,7 +82,8 @@ const menuActions: MenuActions = {
       y: 12
     })
   },
-  clearRecent: () => recent?.clear()
+  clearRecent: () => recent?.clear(),
+  checkForUpdates: () => updater.checkNow()
 }
 
 /** Builds the menu bar again, so Open Recent shows the current list. */
@@ -134,8 +144,9 @@ app.whenReady().then(() => {
   recent = new RecentProjects(app.getPath('userData'))
   recent.onChange(refreshMenu)
   refreshMenu()
-  registerIpc(recent, new MaterialLibrary(app.getPath('userData')))
+  registerIpc(recent, new MaterialLibrary(app.getPath('userData')), updater)
   createWindow()
+  updater.start()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

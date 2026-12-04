@@ -8,7 +8,8 @@ const actions = () => {
   const a: MenuActions = {
     send: (c) => void sent.push(c),
     showFileMenu: vi.fn(),
-    clearRecent: vi.fn()
+    clearRecent: vi.fn(),
+    checkForUpdates: vi.fn()
   }
   return { a, sent }
 }
@@ -88,4 +89,12 @@ test('⌘F pops up the File menu from a hidden item', () => {
 
 test('Remove has no accelerator, so Backspace keeps deleting text in fields', () => {
   expect(byLabel(menuTemplate([], actions().a, true), 'Remove…').accelerator).toBeUndefined()
+})
+
+test('the app menu has Check for Updates… after About', () => {
+  const { a } = actions()
+  const appMenu = menuTemplate([], a, true)[0].submenu as MenuItemConstructorOptions[]
+  expect(appMenu.slice(0, 2).map((i) => i.role ?? i.label)).toEqual(['about', 'Check for Updates…'])
+  click(appMenu[1])
+  expect(a.checkForUpdates).toHaveBeenCalled()
 })

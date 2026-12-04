@@ -26,7 +26,9 @@ const api: IcolorApi = {
   onCloseRequest: (cb) => listen(IPC.closeRequest, cb),
   answerClose: (ok) => ipcRenderer.send(IPC.answerClose, ok),
   onOpenProject: (cb) => listen(IPC.openProjectFile, cb),
-  onMenuCommand: (cb) => listen(IPC.menuCommand, cb)
+  onMenuCommand: (cb) => listen(IPC.menuCommand, cb),
+  onUpdateReady: (cb) => listen(IPC.updateReady, cb),
+  installUpdate: () => ipcRenderer.invoke(IPC.installUpdate)
 }
 
 contextBridge.exposeInMainWorld('icolor', api)

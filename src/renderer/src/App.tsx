@@ -14,6 +14,7 @@ import { StickerList } from './components/StickerList'
 import { StickerPanel } from './components/StickerPanel'
 import { Icon } from './components/Icon'
 import { UnsavedChanges } from './components/UnsavedChanges'
+import { UpdateBar } from './components/UpdateBar'
 import { useShortcuts } from './shortcuts'
 import { isUnsaved, useStore } from './store'
 
@@ -61,6 +62,7 @@ function App(): React.JSX.Element {
         </div>
       </aside>
       <main className="workspace">
+        <UpdateBar />
         {notice && (
           <div className="notice" role="alert">
             <Icon name="warn" />

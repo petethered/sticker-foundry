@@ -10,6 +10,8 @@ export interface MenuActions {
   showFileMenu(): void
   /** Empties Open Recent (its Clear Menu item). */
   clearRecent(): void
+  /** Check for Updates… in the app menu. */
+  checkForUpdates(): void
 }
 
 type PlainCommand = Exclude<MenuCommand['type'], 'openRecent'>
@@ -64,7 +66,25 @@ export function menuTemplate(
 ): MenuItemConstructorOptions[] {
   const send = sender(actions)
   return [
-    ...(isMac ? [{ role: 'appMenu' } as const] : []),
+    ...(isMac
+      ? [
+          {
+            role: 'appMenu' as const,
+            submenu: [
+              { role: 'about' as const },
+              { label: 'Check for Updates…', click: () => actions.checkForUpdates() },
+              { type: 'separator' as const },
+              { role: 'services' as const },
+              { type: 'separator' as const },
+              { role: 'hide' as const },
+              { role: 'hideOthers' as const },
+              { role: 'unhide' as const },
+              { type: 'separator' as const },
+              { role: 'quit' as const }
+            ]
+          }
+        ]
+      : []),
     {
       label: 'File',
       submenu: [
