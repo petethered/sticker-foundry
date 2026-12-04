@@ -13,3 +13,6 @@ playwright-report
 
 # Private working specs and plans (kept locally, never published)
 docs/superpowers/
+
+# Local sample images, not for the repo
+contactSheets/

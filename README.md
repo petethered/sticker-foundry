@@ -59,11 +59,9 @@ Sticker Foundry generates its own cut jobs and sends them through the Mac's prin
 
 ## Install
 
-1. Download the latest `Sticker-Foundry-…-arm64-adhoc.dmg` from [Releases](https://github.com/petethered/sticker-foundry/releases), open it, and drag **Sticker Foundry** to Applications.
-2. Open it. macOS says it can't verify the developer, because the build isn't notarized yet. Click **Done**.
-3. Open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to Sticker Foundry, and enter your password.
+Download the latest `Sticker-Foundry-…-arm64.dmg` from [Releases](https://github.com/petethered/sticker-foundry/releases), open it, and drag **Sticker Foundry** to Applications. It's signed and notarized, so it opens normally.
 
-From then on it opens normally. You need to do this once per new version.
+From 1.3.0 on, the app updates itself: when a new version has downloaded, it offers **Restart to update** (it never restarts by itself). Sticker Foundry → **Check for Updates…** checks right away.
 
 Or build it yourself; see [docs/BUILDING.md](docs/BUILDING.md).
 
