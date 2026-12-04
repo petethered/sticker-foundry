@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Sticker Foundry** turns images into die-cut stickers, lays them out on roll stock, and prints and kiss-cuts them on a **UniNet iColor 250 / Primera LX610**. It replaces Intel-only vendor software that stops working when Rosetta is removed. It's an Electron, React and TypeScript app, GPL-3.0-or-later, by Meezer, LLC (`com.meezer.stickerfoundry`).
 
 Read these before non-trivial work:
+
 - `docs/ARCHITECTURE.md`: how the pieces fit together (core boundary, IPC, sticker pipeline, layout, projects, job sending).
 - `docs/PROTOCOL.md`: the printer job format, page limits and the calibration model.
 - `docs/BUILDING.md`: packaging, the ad-hoc dmg and notarization.
@@ -28,7 +29,7 @@ npm run dist:adhoc       # ad-hoc signed arm64 dmg (installs via Privacy & Secur
 npm run dist             # Developer ID signed + notarized dmg
 ```
 
-Hardware CLIs (`src/cli/`, run with tsx). All take `--dry-run`, which writes files instead of sending: `npm run icolor-cut -- --rect x,y,w,h`, `npm run send-sample`, `npm run icolor-regtest -- --length-in 2`.
+Hardware CLIs (`src/cli/`, run with tsx). They only write job files unless given `--send` (`src/cli/sendGate.ts`): `npm run icolor-cut -- --rect x,y,w,h`, `npm run send-sample`, `npm run icolor-regtest -- --length-in 2`.
 
 Prettier: no semicolons, single quotes, width 100, no trailing commas.
 
@@ -44,7 +45,7 @@ Prettier: no semicolons, single quotes, width 100, no trailing commas.
 
 ## Hardware safety
 
-- **Anything that moves the printer (print, cut, cut-off) runs only after asking the user**, who has to be at the printer with stock loaded. `--dry-run` is fine without asking.
+- **Anything that moves the printer (print, cut, cut-off) runs only after asking the user**, who has to be at the printer with stock loaded. Running a CLI without `--send` (it only writes files) is fine without asking.
 - Device bytes come only from what's documented in `docs/PROTOCOL.md` and observed from the vendor software's own jobs. Never guess bytes.
 - Never commit vendor files (drivers, ICC profiles, colour tables) or raw captures from vendor software.
 - Hand-run CLIs log through `src/cli/log.ts`: cyan step, green ok, yellow warn, red error. They end with `log.summary([...])`, a plain-text block for pasting back.

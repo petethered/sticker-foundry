@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { DEFAULT_CALIBRATION, toCommanded } from '../../src/core/printer/calibration'
-import { buildCutJob, DEFAULT_CUT, jobHeader } from '../../src/core/printer/cutjob'
+import { buildCutJob, DEFAULT_CUT, jobHeader, untestedKnife } from '../../src/core/printer/cutjob'
 
 const hex = (b: Uint8Array): string => Buffer.from(b).toString('hex')
 const text = (b: Uint8Array): string => Buffer.from(b).toString('latin1')
@@ -127,4 +127,9 @@ test('a calibration that would command the knife off the page is refused', () =>
   expect(() =>
     buildCutJob([nearLeft], page4, DEFAULT_CUT, { ...DEFAULT_CALIBRATION, offsetXmm: 2 })
   ).toThrow(/off the page/i)
+})
+
+test('untestedKnife names the knife settings that differ from the observed ones', () => {
+  expect(untestedKnife(DEFAULT_CUT)).toEqual([])
+  expect(untestedKnife({ ...DEFAULT_CUT, force: 25, upSpeed: 30 })).toEqual(['force', 'upSpeed'])
 })

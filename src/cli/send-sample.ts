@@ -1,8 +1,9 @@
 /**
  * send-sample: builds three disc stickers, lays them out on one label and sends print + cut.
- *   npm run send-sample -- [--queue name] [--dry-run] [--out dir]
- * --dry-run writes sample-label.pdf and sample-cut.prn to --out (default: current directory).
+ *   npm run send-sample -- [--queue name] [--send] [--out dir]
+ * Without --send it only writes sample-label.pdf and sample-cut.prn to --out (default: current directory).
  */
+import { SEND_OPTIONS, shouldSend } from './sendGate'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -35,7 +36,7 @@ async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
       queue: { type: 'string' },
-      'dry-run': { type: 'boolean', default: false },
+      ...SEND_OPTIONS,
       out: { type: 'string', default: '.' }
     }
   })
@@ -72,7 +73,7 @@ async function main(): Promise<void> {
 
   let queue = values.queue ?? ''
   let jobs: string[] = []
-  if (values['dry-run']) {
+  if (!shouldSend(values)) {
     const pdf = await buildLabelPdf(label, stickers)
     const cut = buildCutJob(
       labelCutPaths(label, stickers),

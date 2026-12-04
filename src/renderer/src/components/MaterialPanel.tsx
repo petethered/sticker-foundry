@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { copyMaterial, isUncalibrated, type Material } from '../../../core/materials'
 import type { Project } from '../../../core/project/schema'
 import { allMaterials, currentMaterial, useStore } from '../store'
+import { untestedKnife } from '../../../core/printer/cutjob'
 import { AlignmentTool } from './AlignmentTool'
+import { Icon } from './Icon'
 import { Row, Section, Select, Slider } from './fields'
 
 const COLOR_MODES: [Project['colorMode'], string][] = [
@@ -100,6 +102,13 @@ export function MaterialPanel(): React.JSX.Element {
           }
         />
       </Row>
+      {untestedKnife(m.cut).length > 0 && (
+        <p className="note warn" data-untested-knife>
+          <Icon name="warn" size={12} />
+          Only force 10 and speeds 20 have been tested on this printer. Too much force can cut
+          through the backing or wear the cutting strip, so try one small cut first.
+        </p>
+      )}
       <div className="button-row">
         <button
           type="button"

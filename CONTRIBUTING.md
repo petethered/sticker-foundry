@@ -29,7 +29,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together,
 You can damage a printer, or waste a lot of label stock, with bad bytes.
 
 - **Never guess device commands.** Only send byte sequences that are documented in `docs/PROTOCOL.md` and observed from the printer's own software. If you've found something new, open an issue with your evidence first.
-- **Dry-run first.** The hardware CLIs (`npm run icolor-cut`, `send-sample`, `icolor-regtest`) take `--dry-run`, which writes the job files instead of sending them (`.prn`, plus a PDF for `send-sample` and `icolor-regtest`). Inspect those before you send anything.
+- **Nothing is sent without `--send`.** The hardware CLIs (`npm run icolor-cut`, `send-sample`, `icolor-regtest`) only write the job files (`.prn`, plus a PDF for `send-sample` and `icolor-regtest`) unless you add `--send`. Inspect those first, and send only with stock loaded and someone at the printer.
 - `buildCutJob` is the last gate before the device. It refuses out-of-range knife settings, calibration values and cuts near the page edge. Don't loosen those checks without measurements to back the change.
 - Don't commit captures from vendor software, or any vendor files (drivers, ICC profiles, colour tables).
 

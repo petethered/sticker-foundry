@@ -64,7 +64,7 @@ PU0,0;EX;
 | `EX` | end of job |
 
 - **Units:** 1/1000 in. This was measured on the printer: a predicted 94.0 × 86.4 mm spread cut at 94.7 × 86.0 mm, within ruler accuracy.
-- **Knife settings:** the vendor software sent `US20;VS20;!FS10` in every job observed. Sticker Foundry accepts whole numbers from 1 to 60 and refuses anything else.
+- **Knife settings:** the vendor software sent `US20;VS20;!FS10` in every job observed. Sticker Foundry accepts whole numbers from 1 to 60 and refuses anything else, and the Material panel warns when a material's knife settings differ from the observed ones: other values are untested.
 - **Closing a path:** each path ends back at its start point, then continues 20 units (0.02 in) along its first segment. The overcut makes sure the shape is cut free.
 
 ### Calibration

@@ -20,7 +20,13 @@ export interface CutParams {
   upSpeed: number
 }
 
+/** The only knife settings seen in the vendor software's jobs (docs/PROTOCOL.md). */
 export const DEFAULT_CUT: CutParams = { force: 10, speed: 20, upSpeed: 20 }
+
+/** Which knife settings differ from the observed ones, so the user can be warned. */
+export function untestedKnife(p: CutParams): (keyof CutParams)[] {
+  return (Object.keys(DEFAULT_CUT) as (keyof CutParams)[]).filter((k) => p[k] !== DEFAULT_CUT[k])
+}
 
 /** Knife travel past the start point along the first segment, in cut units. */
 export const OVERCUT_UNITS = 20

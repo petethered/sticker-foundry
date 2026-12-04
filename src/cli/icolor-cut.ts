@@ -1,8 +1,9 @@
 /**
  * icolor-cut: send rectangles as a raw cut job to the iColor 250.
- *   npm run icolor-cut -- --rect x,y,w,h [--rect ...] [--length mm] [--queue name] [--no-calibration] [--dry-run]
+ *   npm run icolor-cut -- --rect x,y,w,h [--rect ...] [--length mm] [--queue name] [--no-calibration] [--send]
  * Rectangles are in mm from the page's top-left (X across the roll, Y along the feed).
  */
+import { SEND_OPTIONS, shouldSend } from './sendGate'
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import {
@@ -32,7 +33,7 @@ async function main(): Promise<void> {
       length: { type: 'string' },
       queue: { type: 'string' },
       'no-calibration': { type: 'boolean', default: false },
-      'dry-run': { type: 'boolean', default: false }
+      ...SEND_OPTIONS
     }
   })
   const rects = (values.rect ?? []).map((r) => {
@@ -69,7 +70,7 @@ async function main(): Promise<void> {
 
   let queueName = values.queue ?? ''
   let jobId = 'dry run'
-  if (values['dry-run']) {
+  if (!shouldSend(values)) {
     const file = 'icolor-cut.prn'
     writeFileSync(file, job)
     log.ok(`wrote ${file}: ${job.length} bytes (not sent)`)

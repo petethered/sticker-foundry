@@ -1,9 +1,10 @@
 /**
  * icolor-regtest: print and cut the A/B/C registration target on a label of any length, to see
  * how print/cut registration changes with label length.
- *   npm run icolor-regtest -- --length-in 2 [--calibration none|default] [--queue name] [--dry-run] [--out dir]
+ *   npm run icolor-regtest -- --length-in 2 [--calibration none|default] [--queue name] [--send] [--out dir]
  * After peeling, report per square which side color still shows on, and how wide.
  */
+import { SEND_OPTIONS, shouldSend } from './sendGate'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -25,7 +26,7 @@ async function main(): Promise<void> {
       calibration: { type: 'string', default: 'none' },
       pattern: { type: 'string', default: 'rings' },
       queue: { type: 'string' },
-      'dry-run': { type: 'boolean', default: false },
+      ...SEND_OPTIONS,
       out: { type: 'string', default: '.' }
     }
   })
@@ -55,7 +56,7 @@ async function main(): Promise<void> {
 
   let queue = values.queue ?? ''
   let jobs: string[] = []
-  if (values['dry-run']) {
+  if (!shouldSend(values)) {
     const pdf = await buildLabelPdf(t.label, t.stickers)
     const cut = buildCutJob(
       labelCutPaths(t.label, t.stickers),
