@@ -33,7 +33,9 @@ mac:
   # Electron's V8 needs JIT under the hardened runtime; nothing else is requested.
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  # Signing uses the Developer ID in the keychain. Notarization reads APPLE_ID,
+  # Signs as the LLC. Named because a personal Developer ID is installed on the build Mac too.
+  identity: "MEEZER LLC (9D9QLD669R)"
+  # Notarization reads APPLE_KEYCHAIN_PROFILE, or APPLE_ID,
   # APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID from the environment (never committed).
   notarize: true
 # Where the in-app updater looks for new versions (latest-mac.yml on the latest release).

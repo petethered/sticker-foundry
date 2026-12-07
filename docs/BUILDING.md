@@ -38,7 +38,9 @@ This needs a **Developer ID Application** certificate in the login keychain. Che
 security find-identity -v -p codesigning | grep "Developer ID Application"
 ```
 
-If more than one is installed, pin the one to use in `electron-builder.yml` under `mac:` with `identity: "Name (TEAMID)"`.
+Builds are signed as **Developer ID Application: MEEZER LLC (9D9QLD669R)**, pinned in `electron-builder.yml` under `mac:` with `identity`, because a personal Developer ID is installed on the build Mac too. On a new Mac, import the certificate and its key from the `.p12` backup (double-click it, keychain **login**).
+
+Versions up to 1.3.1 were signed with a personal Developer ID (team VQMRAC73L9). An installed app only accepts updates signed by the same team, so 1.3.x won't update itself to an LLC-signed build: those users download the dmg and reinstall once. Say so in that release's notes.
 
 Notarization reads these from the environment. Never commit them.
 
@@ -62,7 +64,7 @@ The app updates itself from GitHub releases with electron-updater (`src/main/upd
 1. Bump the version (`npm version x.y.z --no-git-tag-version`) and commit.
 2. Build with the stored notarization credentials:
    ```sh
-   APPLE_KEYCHAIN_PROFILE=sticker-foundry npm run dist
+   APPLE_KEYCHAIN_PROFILE=sticker-foundry-meezer npm run dist
    ```
    This makes the dmg (for people installing), plus the zip, its blockmap and `latest-mac.yml` (for the updater).
 3. Publish all four to the release:
@@ -73,7 +75,7 @@ The app updates itself from GitHub releases with electron-updater (`src/main/upd
    ```
    Without `latest-mac.yml` on the latest release, installed apps don't see the update.
 
-The keychain profile is made once with `xcrun notarytool store-credentials sticker-foundry --apple-id <id> --team-id <team>`; it replaces the three environment variables above.
+The keychain profile is made once with `xcrun notarytool store-credentials sticker-foundry-meezer --apple-id <LLC Apple ID> --team-id 9D9QLD669R`; it replaces the three environment variables above.
 
 ## Notes
 
