@@ -60,6 +60,26 @@ test('an item wider than the usable width is rotated to fit', () => {
   expect(r.labels[0].placed[0].wMm).toBe(30)
 })
 
+test('an item whose turn is fixed is never rotated, even when that is the only way it fits', () => {
+  const r = packLabels(
+    items(1, 110, 30).map((it) => ({ ...it, fixedTurn: true })),
+    DEFAULT_PAGE
+  )
+  expect(r.unplaceable.map((u) => u.reason)).toEqual(['too-wide'])
+  const tall = items(4, 20, 60).map((it) => ({ ...it, fixedTurn: true }))
+  const placed = packLabels(tall, DEFAULT_PAGE).labels.flatMap((l) => l.placed)
+  expect(placed.every((p) => p.rotation === 0)).toBe(true)
+})
+
+test('fitScale and oversizeFitHeight count only upright for a fixed turn', () => {
+  const page = { ...DEFAULT_PAGE, length: { mode: 'fixed' as const, mm: 50 } }
+  // a tall sticker on a short label: far larger turned sideways than upright
+  expect(fitScale(40, 100, page, true)).toBeLessThan(fitScale(40, 100, page))
+  const free = oversizeFitHeight(100, [{ wMm: 40, hMm: 110 }], 2, page)!
+  const fixed = oversizeFitHeight(100, [{ wMm: 40, hMm: 110 }], 2, page, true)!
+  expect(fixed).toBeLessThan(free)
+})
+
 test('fillCount copies fill exactly one fixed-length label', () => {
   const page = { ...DEFAULT_PAGE, length: { mode: 'fixed' as const, mm: 101.6 } }
   const n = fillCount({ wMm: 25, hMm: 25 }, page)

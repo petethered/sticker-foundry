@@ -34,7 +34,7 @@ const rimFill = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('color'), rgb }),
   z.object({ kind: z.literal('extend') })
 ])
-const stickerSettings = z.object({
+const stickerSettingsObject = z.object({
   heightMm: z.number().positive(),
   alphaThreshold: z.number(),
   speckMinAreaMm2: z.number(),
@@ -53,8 +53,17 @@ const stickerSettings = z.object({
   smoothing: z.number(),
   corners: z.enum(['rounded', 'sharp']),
   // projects saved before this setting existed are unturned
-  rotationDeg: z.number().default(0)
+  rotationDeg: z.number().default(0),
+  turnLocked: z.boolean()
 })
+/** Projects saved before the turn lock existed: a sticker the user had turned keeps its turn. */
+const stickerSettings = z.preprocess(
+  (v) =>
+    v && typeof v === 'object' && !('turnLocked' in v)
+      ? { ...v, turnLocked: Boolean((v as { rotationDeg?: number }).rotationDeg) }
+      : v,
+  stickerSettingsObject
+)
 const pageSpec = z.object({
   printableWidthMm: z.number(),
   maxLengthMm: z.number(),
@@ -67,6 +76,8 @@ const pageSpec = z.object({
 })
 const sheetSettings = z.object({
   lengthMm,
+  // projects saved before grids existed are packed
+  style: z.enum(['auto', 'grid-2', 'grid-3']).default('auto'),
   sizing: z.enum(['auto', 'fixed']),
   minSizeMm: z.number(),
   allowRotate: z.boolean(),

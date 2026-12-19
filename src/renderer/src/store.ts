@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { History } from '../../core/history'
 import {
   expandQuantities,
+  itemArea,
   oversizeFitHeight,
   packLabels,
   type LayoutResult,
@@ -12,6 +13,7 @@ import { footprintFromRaster, type Footprint } from '../../core/layout/footprint
 import {
   buildSheets,
   packSheetInstances,
+  placeBuiltInGrid,
   type SheetResult,
   type SheetSettings
 } from '../../core/layout/sheet'
@@ -184,7 +186,12 @@ function ownSettings(project: Project, s: Project['stickers'][number]): StickerS
     : s.settings
 }
 
-/** In auto-sized Sheet mode, stickers are built at the size the sheet builder picked. */
+/** True when the sheet builder picks every sticker's size (auto sizing, or a grid). */
+export const sheetPicksSize = (project: Project): boolean =>
+  project.layoutMode === 'sheet' &&
+  (project.sheet.style !== 'auto' || project.sheet.sizing === 'auto')
+
+/** In auto-sized Sheet mode and grids, stickers are built at the size the sheet builder picked. */
 function effectiveSettings(
   project: Project,
   sheet: SheetResult | null,
@@ -193,7 +200,7 @@ function effectiveSettings(
   const own = ownSettings(project, s)
   if (project.layoutMode !== 'sheet') return own
   const joined = { ...own, pieces: 'join' as const }
-  if (project.sheet.sizing === 'fixed') return joined
+  if (!sheetPicksSize(project)) return joined
   const h = sheet?.heights[s.id]
   return h ? { ...joined, heightMm: h } : null
 }
@@ -218,8 +225,7 @@ export function footprintOf(piece: BuiltSticker): Footprint {
 
 /** Free mode: pack every built piece by quantity and set repeats, keeping pins. */
 export function freeLayout(project: Project, built: Map<string, Build>): LayoutResult {
-  const pieces: { stickerId: string; wMm: number; hMm: number; shape: Footprint; qty: number }[] =
-    []
+  const pieces: Parameters<typeof expandQuantities>[0] = []
   for (const s of project.stickers) {
     const b = built.get(s.id)
     if (b?.status !== 'ok') continue
@@ -229,6 +235,7 @@ export function freeLayout(project: Project, built: Map<string, Build>): LayoutR
         wMm: p.widthMm,
         hMm: p.heightMm,
         shape: footprintOf(p),
+        fixedTurn: s.settings.turnLocked,
         qty: s.qty
       })
     )
@@ -246,6 +253,7 @@ function sheetLayout(
   sheet: SheetResult | null
 ): LayoutResult {
   if (!sheet) return EMPTY_LAYOUT
+  if (sheet.grid) return gridSheetLayout(project, built, sheet)
   const items: PackItem[] = []
   for (const p of sheet.layout.labels.flatMap((l) => l.placed)) {
     const b = built.get(p.stickerId)
@@ -256,16 +264,51 @@ function sheetLayout(
       stickerId: pieceId(p.stickerId, 0),
       wMm: piece.widthMm,
       hMm: piece.heightMm,
-      shape: footprintOf(piece)
+      shape: footprintOf(piece),
+      fixedTurn: project.stickers.find((s) => s.id === p.stickerId)?.settings.turnLocked
     })
   }
-  const unplaceable = sheet.layout.unplaceable.map((u) => ({
-    ...u,
-    instanceId: pieceId(u.instanceId, 0)
-  }))
+  const unplaceable = sheet.layout.unplaceable.map(asPiece)
   if (items.length === 0) return { ...EMPTY_LAYOUT, unplaceable }
   const r = packSheetInstances(items, project.sheet, project.page)
   return { ...r, unplaceable: [...unplaceable, ...r.unplaceable] }
+}
+
+/** A sheet plan's unplaceable entry, renamed from its sticker to that sticker's single piece. */
+const asPiece = <T extends { instanceId: string }>(u: T): T => ({
+  ...u,
+  instanceId: pieceId(u.instanceId, 0)
+})
+
+/** Grid sheets: every built sticker centered in the cell the plan gave it. */
+function gridSheetLayout(
+  project: Project,
+  built: Map<string, Build>,
+  sheet: SheetResult
+): LayoutResult {
+  const r = placeBuiltInGrid(
+    sheet,
+    (p) => {
+      const b = built.get(p.stickerId)
+      if (b?.status !== 'ok') return null
+      const piece = b.pieces[0]
+      const id = pieceId(p.stickerId, 0)
+      return {
+        instanceId: `${id}#${p.instanceId}`,
+        stickerId: id,
+        wMm: piece.widthMm,
+        hMm: piece.heightMm,
+        areaMm2: itemArea({ wMm: piece.widthMm, hMm: piece.heightMm, shape: footprintOf(piece) })
+      }
+    },
+    project.page
+  )
+  // the plan's own entries are named by sticker; ones found here already by piece
+  const planned = new Set(sheet.layout.unplaceable.map((u) => u.instanceId))
+  return {
+    ...r,
+    unplaceable: r.unplaceable.map((u) => (planned.has(u.instanceId) ? asPiece(u) : u))
+  }
 }
 
 export const useStore = create<StoreState>((set, get) => {
@@ -322,14 +365,15 @@ export const useStore = create<StoreState>((set, get) => {
    */
   const fitOversized = (id: string, settings: StickerSettings, pieces: BuiltSticker[]): boolean => {
     const { project, history } = get()
-    if (project.layoutMode === 'sheet' && project.sheet.sizing === 'auto') return false
+    if (sheetPicksSize(project)) return false
     const sticker = project.stickers.find((s) => s.id === id)
     if (!sticker || sticker.settings.heightMm !== settings.heightMm) return false
     const height = oversizeFitHeight(
       settings.heightMm,
       pieces.map((p) => ({ wMm: p.widthMm, hMm: p.heightMm })),
       settings.rimMm + settings.bleedMm,
-      fitPage(project)
+      fitPage(project),
+      settings.turnLocked
     )
     const tries = shrinks.get(id) ?? 0
     if (height === null || height >= settings.heightMm || tries >= 3) {
@@ -423,7 +467,8 @@ export const useStore = create<StoreState>((set, get) => {
         stickerId: s.id,
         ...st,
         padMm: own.rimMm + own.bleedMm,
-        fixedHeightMm: s.settings.heightMm
+        fixedHeightMm: s.settings.heightMm,
+        fixedTurn: s.settings.turnLocked
       }
     })
     set({ sheet: items.length ? buildSheets(items, project.sheet, project.page) : null })

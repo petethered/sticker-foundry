@@ -4,7 +4,7 @@ import { coverRect, labelCutPaths } from '../../../core/render/labelPdf'
 import type { BuiltSticker } from '../../../core/sticker'
 import type { Rgba } from '../../../core/types'
 import { inches, unplaceableText } from '../copy'
-import { fitPage, stickerOfPiece, useStore } from '../store'
+import { fitPage, sheetPicksSize, stickerOfPiece, useStore } from '../store'
 import { CANVAS } from '../theme'
 import { MM_PER_IN } from '../../../core/units'
 import { Icon } from './Icon'
@@ -283,7 +283,7 @@ export function Preview(): React.JSX.Element {
     const st = pieces.get(pid)
     const sticker = project.stickers.find((s) => s.id === stickerOfPiece(pid))
     if (!st || !sticker) return
-    const fit = fitScale(st.widthMm, st.heightMm, limitPage)
+    const fit = fitScale(st.widthMm, st.heightMm, limitPage, sticker.settings.turnLocked)
     updateSettings(sticker.id, {
       heightMm: Math.floor(sticker.settings.heightMm * fit * 10) / 10
     })
@@ -356,7 +356,7 @@ export function Preview(): React.JSX.Element {
                 <span className="problem-text">
                   {name}: {unplaceableText(u.reason, project.page, limitLength)}
                 </span>
-                {!(sheetMode && project.sheet.sizing === 'auto') && (
+                {!sheetPicksSize(project) && (
                   <button type="button" className="button small" onClick={() => scaleToFit(pid)}>
                     Scale to fit
                   </button>

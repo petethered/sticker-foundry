@@ -1,12 +1,17 @@
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { DEFAULT_PAGE, packLabels, type PackItem } from '../../src/core/layout/pack'
 import {
   buildSheets,
   DEFAULT_SHEET,
+  GRID_GUTTER_MM,
+  gridCells,
   packSheetInstances,
+  placeBuiltInGrid,
+  recenterInGrid,
   type SheetItem
 } from '../../src/core/layout/sheet'
 import { artStats, DEFAULT_SETTINGS } from '../../src/core/sticker'
+import { inToMm } from '../../src/core/units'
 import { disc } from '../fixtures'
 
 const sq = (id: string, extra: Partial<SheetItem> = {}): SheetItem => ({
@@ -192,4 +197,129 @@ test('auto size finds (nearly) the largest size that fits, even where packing is
       }
       expect(r.sizeMm!, `seed ${seed} rotate ${allowRotate}`).toBeGreaterThanOrEqual(best - 0.5)
     }
+})
+
+describe('grids', () => {
+  const grid = (style: 'grid-2' | 'grid-3', lengthIn: number, items: SheetItem[], extra = {}) =>
+    buildSheets(
+      items,
+      { ...DEFAULT_SHEET, style, lengthMm: inToMm(lengthIn), ...extra },
+      DEFAULT_PAGE
+    )
+
+  test.each([
+    ['grid-2', 4, 4],
+    ['grid-2', 6, 6],
+    ['grid-2', 12, 12],
+    ['grid-3', 4, 9],
+    ['grid-3', 6, 12]
+  ] as const)('%s on a %i in sheet has %i near-square cells', (style, lengthIn, count) => {
+    const cells = gridCells(style === 'grid-2' ? 2 : 3, inToMm(lengthIn), DEFAULT_PAGE)
+    expect(cells).toHaveLength(count)
+    for (const c of cells) {
+      expect(c.w / c.h).toBeGreaterThan(0.85)
+      expect(c.w / c.h).toBeLessThan(1.2)
+    }
+    // 2 mm gutters, inside the printable area
+    expect(cells[1].x - (cells[0].x + cells[0].w)).toBeCloseTo(GRID_GUTTER_MM)
+    const last = cells[cells.length - 1]
+    expect(last.x + last.w).toBeCloseTo(DEFAULT_PAGE.printableWidthMm - DEFAULT_PAGE.edgeMm)
+    expect(last.y + last.h).toBeCloseTo(inToMm(lengthIn) - DEFAULT_PAGE.edgeMm)
+  })
+
+  test('each sticker fills its own cell, centered, and spills onto a second sheet', () => {
+    const items = ['a', 'b', 'c', 'd', 'e'].map((id) => sq(id))
+    const r = grid('grid-2', 4, items)
+    expect(r.grid?.perSheet).toBe(4)
+    expect(r.layout.labels.map((l) => l.placed.length)).toEqual([4, 1])
+    const cells = gridCells(2, inToMm(4), DEFAULT_PAGE)
+    r.layout.labels[0].placed.forEach((p, k) => {
+      const c = cells[k]
+      expect(p.xMm + p.wMm / 2).toBeCloseTo(c.x + c.w / 2)
+      expect(p.yMm + p.hMm / 2).toBeCloseTo(c.y + c.h / 2)
+      expect(p.wMm).toBeLessThanOrEqual(c.w)
+      expect(p.hMm).toBeLessThanOrEqual(c.h)
+      // fills the cell's shorter side, less the sizing margin
+      expect(Math.max(p.wMm / c.w, p.hMm / c.h)).toBeGreaterThan(0.97)
+    })
+  })
+
+  test('a sticker is turned sideways when that fills its cell better', () => {
+    // 2 across on 4 in: cells a little wider than tall
+    const cell = gridCells(2, inToMm(4), DEFAULT_PAGE)[0]
+    expect(cell.w).toBeGreaterThan(cell.h)
+    const tall = grid('grid-2', 4, [sq('t', { aspect: 0.4 })]).layout.labels[0].placed[0]
+    const wide = grid('grid-2', 4, [sq('w', { aspect: 2.5 })]).layout.labels[0].placed[0]
+    expect(tall.rotation).toBe(90)
+    expect(tall.wMm).toBeGreaterThan(tall.hMm)
+    expect(wide.rotation).toBe(0)
+  })
+
+  test('repeat to fill fills every cell of the last sheet', () => {
+    const r = grid('grid-3', 4, [sq('a'), sq('b')], { repeatToFill: true })
+    expect(r.layout.labels.map((l) => l.placed.length)).toEqual([9])
+    const ids = r.layout.labels[0].placed.map((p) => p.instanceId)
+    expect(new Set(ids).size).toBe(9)
+  })
+
+  test('the built sticker is re-centered on its cell at the plan’s turn', () => {
+    const p = {
+      instanceId: 'a',
+      stickerId: 'a',
+      label: 0,
+      xMm: 10,
+      yMm: 20,
+      rotation: 90 as const,
+      wMm: 40,
+      hMm: 30
+    }
+    const q = recenterInGrid(p, 20, 36)
+    expect([q.wMm, q.hMm]).toEqual([36, 20])
+    expect(q.xMm + q.wMm / 2).toBeCloseTo(30)
+    expect(q.yMm + q.hMm / 2).toBeCloseTo(35)
+  })
+
+  test('a sticker whose turn is fixed is never turned, in a grid or a packed sheet', () => {
+    const tall = sq('t', { aspect: 0.4, fixedTurn: true })
+    const g = buildSheets(
+      [tall],
+      { ...DEFAULT_SHEET, style: 'grid-2', lengthMm: inToMm(4) },
+      DEFAULT_PAGE
+    )
+    expect(g.layout.labels[0].placed[0].rotation).toBe(0)
+    const p = buildSheets(
+      [tall, sq('u', { aspect: 0.4, fixedTurn: true })],
+      { ...DEFAULT_SHEET, allowRotate: true },
+      DEFAULT_PAGE
+    )
+    expect(p.layout.labels.flatMap((l) => l.placed).every((q) => q.rotation === 0)).toBe(true)
+  })
+
+  test('a built sticker bigger than its cell is reported, not printed over its neighbours', () => {
+    const plan = grid('grid-2', 4, [sq('a'), sq('b')])
+    const cell = plan.grid!
+    const r = placeBuiltInGrid(
+      plan,
+      (p) => ({
+        instanceId: p.instanceId,
+        stickerId: p.stickerId,
+        wMm: p.stickerId === 'b' ? cell.wMm + 1 : p.wMm,
+        hMm: p.hMm
+      }),
+      DEFAULT_PAGE
+    )
+    expect(r.labels[0].placed.map((p) => p.stickerId)).toEqual(['a'])
+    expect(r.unplaceable).toEqual([{ instanceId: 'b', reason: 'too-big-for-cell' }])
+  })
+
+  test('cells too small for even the rim leave every sticker unplaceable, saying so', () => {
+    // a 0.5 in sheet leaves cells about 10 mm tall: a 6 mm rim and bleed each side can't fit
+    const r = grid('grid-3', 0.5, [sq('a', { padMm: 6 })])
+    expect(r.layout.unplaceable).toEqual([{ instanceId: 'a', reason: 'too-big-for-cell' }])
+  })
+
+  test('a page gap wider than 2 mm widens the gutters', () => {
+    const cells = gridCells(2, inToMm(4), { ...DEFAULT_PAGE, gapMm: 5 })
+    expect(cells[1].x - (cells[0].x + cells[0].w)).toBeCloseTo(5)
+  })
 })

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encode } from 'fast-png'
 import { expect, test } from '@playwright/test'
+import { DEFAULT_PAGE } from '../src/core/layout/pack'
+import { GRID_GUTTER_MM } from '../src/core/layout/sheet'
 import { clickMenu, contactSheetPng, discPng, dropDisc, launch } from './helpers'
 
 test('dropping a transparent PNG makes one sticker on one label', async () => {
@@ -446,5 +448,35 @@ test('turning a sticker 90° swaps its width and height', async () => {
   await page.getByRole('button', { name: 'Turn right 90°' }).click()
   await expect.poll(async () => (await size())[0], { timeout: 20_000 }).toBeCloseTo(h, 0)
   expect((await size())[1]).toBeCloseTo(w, 0)
+  await app.close()
+})
+
+test('Sticker sheets 2 across puts four stickers on a 4 in sheet, each filling its cell', async () => {
+  const { app, page } = await launch()
+  await page.setInputFiles('input[type=file][data-add-contact-sheet]', {
+    name: 'sheet.png',
+    mimeType: 'image/png',
+    buffer: contactSheetPng()
+  })
+  await expect(page.locator('[data-sticker]')).toHaveCount(6, { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Sticker sheets' }).click()
+  await page.locator('.chip', { hasText: /^4 in$/ }).click()
+  const twoAcross = page.getByRole('button', { name: '2 across' })
+  await twoAcross.click()
+  await expect(twoAcross).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Auto layout' })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
+  await expect(page.getByText(/4 per sheet, .* 2 sheets/)).toBeVisible({ timeout: 20_000 })
+  // two across the usable width with one gutter between: each disc is cut nearly a cell wide
+  const cellMm = (DEFAULT_PAGE.printableWidthMm - 2 * DEFAULT_PAGE.edgeMm - GRID_GUTTER_MM) / 2
+  const row = page.locator('[data-sticker]').first()
+  await expect
+    .poll(async () => Number(await row.getAttribute('data-cut-width-mm')), { timeout: 20_000 })
+    .toBeGreaterThan(cellMm * 0.9)
+  expect(Number(await row.getAttribute('data-cut-width-mm'))).toBeLessThan(cellMm)
+  await page.getByRole('button', { name: '3 across' }).click()
+  await expect(page.getByText(/9 per sheet, .* 1 sheet$/)).toBeVisible({ timeout: 20_000 })
   await app.close()
 })

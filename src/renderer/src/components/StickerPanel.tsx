@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { fillCount, fullWidthArtHeight } from '../../../core/layout/pack'
 import type { StickerSettings } from '../../../core/sticker'
-import { footprintOf, useStore } from '../store'
+import { footprintOf, sheetPicksSize, useStore } from '../store'
 import { inToMm, mmToIn } from '../../../core/units'
 import { Row, Section, Select, Slider } from './fields'
 import { mm } from '../copy'
@@ -25,7 +25,7 @@ export function StickerPanel(): React.JSX.Element | null {
   const set = (partial: Partial<StickerSettings>): void => updateSettings(target, partial)
   const b = built.get(sticker.id)
   const first = b?.status === 'ok' ? b.pieces[0] : undefined
-  const sheetAuto = project.layoutMode === 'sheet' && project.sheet.sizing === 'auto'
+  const sizedBySheet = sheetPicksSize(project)
   const height = unit === 'mm' ? s.heightMm : mmToIn(s.heightMm)
 
   return (
@@ -41,7 +41,7 @@ export function StickerPanel(): React.JSX.Element | null {
       <Row
         label="Art height"
         hint={
-          sheetAuto
+          sizedBySheet
             ? 'Sticker sheets size stickers automatically.'
             : 'The image itself; the rim and bleed add to it.'
         }
@@ -52,7 +52,7 @@ export function StickerPanel(): React.JSX.Element | null {
           min={unit === 'mm' ? 5 : 0.2}
           step={unit === 'mm' ? 1 : 0.05}
           value={Number(height.toFixed(unit === 'mm' ? 1 : 2))}
-          disabled={sheetAuto}
+          disabled={sizedBySheet}
           onChange={(e) => {
             const v = Number(e.target.value)
             if (v > 0) set({ heightMm: unit === 'mm' ? v : inToMm(v) })
@@ -67,7 +67,7 @@ export function StickerPanel(): React.JSX.Element | null {
           onChange={setUnit}
         />
       </Row>
-      {first && b?.status === 'ok' && b.pieces.length === 1 && !sheetAuto && (
+      {first && b?.status === 'ok' && b.pieces.length === 1 && !sizedBySheet && (
         <button
           type="button"
           className="button small"
@@ -89,7 +89,7 @@ export function StickerPanel(): React.JSX.Element | null {
           Full Width
         </button>
       )}
-      {scope === 'one' && project.stickers.length > 1 && !sheetAuto && (
+      {scope === 'one' && project.stickers.length > 1 && !sizedBySheet && (
         <button
           type="button"
           className="button small"
@@ -100,7 +100,7 @@ export function StickerPanel(): React.JSX.Element | null {
       )}
       <Row
         label="Rotation"
-        hint="Turns the art itself, at the same size. Rotate on the label turns one copy."
+        hint="Turns the art itself, at the same size. Layouts keep it this way up. Rotate on the label turns one copy."
       >
         <Slider
           name="rotationDeg"
@@ -108,7 +108,7 @@ export function StickerPanel(): React.JSX.Element | null {
           min={-180}
           max={180}
           step={1}
-          onChange={(v) => set({ rotationDeg: v })}
+          onChange={(v) => set({ rotationDeg: v, turnLocked: true })}
           format={(v) => `${v}°`}
         />
       </Row>
@@ -117,7 +117,7 @@ export function StickerPanel(): React.JSX.Element | null {
           type="button"
           className="button small"
           aria-label="Turn left 90°"
-          onClick={() => set({ rotationDeg: turnDeg(s.rotationDeg, -90) })}
+          onClick={() => set({ rotationDeg: turnDeg(s.rotationDeg, -90), turnLocked: true })}
         >
           <Icon name="rotate-left" size={14} />
           Turn left
@@ -126,7 +126,7 @@ export function StickerPanel(): React.JSX.Element | null {
           type="button"
           className="button small"
           aria-label="Turn right 90°"
-          onClick={() => set({ rotationDeg: turnDeg(s.rotationDeg, 90) })}
+          onClick={() => set({ rotationDeg: turnDeg(s.rotationDeg, 90), turnLocked: true })}
         >
           <Icon name="rotate" size={14} />
           Turn right
@@ -309,7 +309,12 @@ export function StickerPanel(): React.JSX.Element | null {
               Math.max(
                 1,
                 fillCount(
-                  { wMm: first.widthMm, hMm: first.heightMm, shape: footprintOf(first) },
+                  {
+                    wMm: first.widthMm,
+                    hMm: first.heightMm,
+                    shape: footprintOf(first),
+                    fixedTurn: s.turnLocked
+                  },
                   project.page
                 )
               )

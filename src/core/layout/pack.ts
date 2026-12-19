@@ -43,6 +43,8 @@ export interface PackItem {
   hMm: number
   /** Printed area at rotation 0 (see footprintFromRaster); without one the item is a solid box. */
   shape?: Footprint
+  /** Never turned 90° by the packer: mirrors StickerSettings.turnLocked. */
+  fixedTurn?: boolean
   pinned?: { label: number; xMm: number; yMm: number; rotation: 0 | 90 }
 }
 
@@ -58,16 +60,19 @@ export interface Placed {
   hMm: number
 }
 
+/** Why a sticker can't be placed: too wide or long for the label, or (grids) too big for a cell. */
+export type UnplaceableReason = 'too-wide' | 'too-long' | 'too-big-for-cell'
+
 export interface LayoutResult {
   labels: { lengthMm: number; placed: Placed[] }[]
-  unplaceable: { instanceId: string; reason: 'too-wide' | 'too-long' }[]
+  unplaceable: { instanceId: string; reason: UnplaceableReason }[]
   usedPct: number
 }
 
 type Rect = { x: number; y: number; w: number; h: number }
 const EPS = 1e-9
 
-function pageLength(page: PageSpec): number {
+export function pageLength(page: PageSpec): number {
   return page.length.mode === 'fixed'
     ? Math.min(page.length.mm, page.maxLengthMm)
     : page.maxLengthMm
@@ -140,7 +145,7 @@ function bestFit(
 }
 
 /** Printed area in mm²: the footprint's when there is one, else the box. */
-const itemArea = (it: { wMm: number; hMm: number; shape?: Footprint }): number =>
+export const itemArea = (it: { wMm: number; hMm: number; shape?: Footprint }): number =>
   it.shape ? footprintAreaMm2(it.shape) : it.wMm * it.hMm
 
 /** A packing before empty labels are dropped and lengths set. */
@@ -167,7 +172,7 @@ function checkSizes(
   const usableL = pageLength(page) - 2 * page.edgeMm
   const toPlace: ToPlace[] = []
   for (const it of items) {
-    const orientations: (0 | 90)[] = allowRotate ? [0, 90] : [0]
+    const orientations: (0 | 90)[] = allowRotate && !it.fixedTurn ? [0, 90] : [0]
     const fits = orientations.filter((r) => (r ? it.hMm : it.wMm) <= usableW + EPS)
     if (fits.length === 0) unplaceable.push({ instanceId: it.instanceId, reason: 'too-wide' })
     else if (!fits.some((r) => (r ? it.wMm : it.hMm) <= usableL + EPS))
@@ -459,17 +464,35 @@ export function packLabels(
     return { lengthMm, placed }
   })
   const areaOf = new Map(items.map((it) => [it.instanceId, itemArea(it)]))
-  const art = out.reduce(
-    (s, l) => s + l.placed.reduce((t, p) => t + (areaOf.get(p.instanceId) ?? p.wMm * p.hMm), 0),
+  return {
+    labels: out,
+    unplaceable: raw.unplaceable,
+    usedPct: usedPct(out, page, (p) => areaOf.get(p.instanceId))
+  }
+}
+
+/**
+ * Printed area as a share of the stock the labels use, feed included, in %. `areaOf` gives a
+ * placed sticker's printed area; without one, its box counts.
+ */
+export function usedPct(
+  labels: LayoutResult['labels'],
+  page: PageSpec,
+  areaOf: (p: Placed) => number | undefined = () => undefined
+): number {
+  const art = labels.reduce(
+    (s, l) => s + l.placed.reduce((t, p) => t + (areaOf(p) ?? p.wMm * p.hMm), 0),
     0
   )
-  const stock = out.reduce((s, l) => s + (l.lengthMm + FEED_MM) * page.printableWidthMm, 0)
-  return { labels: out, unplaceable: raw.unplaceable, usedPct: stock > 0 ? (art / stock) * 100 : 0 }
+  const stock = labels.reduce((s, l) => s + (l.lengthMm + FEED_MM) * page.printableWidthMm, 0)
+  return stock > 0 ? (art / stock) * 100 : 0
 }
 
 /** One pack item per copy: each sticker's qty, times the whole set repeated `setRepeats` times. */
 export function expandQuantities(
-  stickers: { stickerId: string; wMm: number; hMm: number; shape?: Footprint; qty: number }[],
+  stickers: (Pick<PackItem, 'stickerId' | 'wMm' | 'hMm' | 'shape' | 'fixedTurn'> & {
+    qty: number
+  })[],
   setRepeats: number
 ): PackItem[] {
   const out: PackItem[] = []
@@ -481,14 +504,15 @@ export function expandQuantities(
           stickerId: s.stickerId,
           wMm: s.wMm,
           hMm: s.hMm,
-          ...(s.shape && { shape: s.shape })
+          ...(s.shape && { shape: s.shape }),
+          ...(s.fixedTurn && { fixedTurn: true })
         })
   return out
 }
 
 /** How many copies of one sticker fit on a single label ("fill label"). */
 export function fillCount(
-  item: { wMm: number; hMm: number; shape?: Footprint },
+  item: { wMm: number; hMm: number; shape?: Footprint; fixedTurn?: boolean },
   page: PageSpec
 ): number {
   const usableArea =
@@ -530,12 +554,14 @@ export function insideUsable(
 
 /**
  * Scale factor that makes a w × h sticker fit one label of this page (fixed length or the
- * 12 in maximum), in whichever orientation allows it to be larger, with 2% to spare.
+ * 12 in maximum), in whichever orientation allows it to be larger (upright only when its turn
+ * is fixed), with 2% to spare.
  */
-export function fitScale(wMm: number, hMm: number, page: PageSpec): number {
+export function fitScale(wMm: number, hMm: number, page: PageSpec, fixedTurn = false): number {
   const w = page.printableWidthMm - 2 * page.edgeMm
   const l = pageLength(page) - 2 * page.edgeMm
-  return Math.max(Math.min(w / wMm, l / hMm), Math.min(w / hMm, l / wMm)) * 0.98
+  const upright = Math.min(w / wMm, l / hMm)
+  return (fixedTurn ? upright : Math.max(upright, Math.min(w / hMm, l / wMm))) * 0.98
 }
 
 /** Share of the label width the Full Width button fills. */
@@ -565,7 +591,8 @@ const FIT_SHARE = 0.99
 
 /**
  * When a sticker is too big for one label of this page, in either orientation, the art height
- * that makes it the largest that fits (0.1 mm steps); null when it already fits. `pieces` are
+ * that makes it the largest that fits (0.1 mm steps); null when it already fits. A sticker
+ * whose turn is fixed (`fixedTurn`) only counts upright. `pieces` are
  * the sticker's pieces built at `artHeightMm`; `padMm` is the rim plus bleed on one side, which
  * does not scale with the art. Also null when even the rim and bleed alone don't fit.
  */
@@ -573,12 +600,13 @@ export function oversizeFitHeight(
   artHeightMm: number,
   pieces: { wMm: number; hMm: number }[],
   padMm: number,
-  page: PageSpec
+  page: PageSpec,
+  fixedTurn = false
 ): number | null {
   const w = page.printableWidthMm - 2 * page.edgeMm
   const l = pageLength(page) - 2 * page.edgeMm
   const fits = (p: { wMm: number; hMm: number }): boolean =>
-    (p.wMm <= w + EPS && p.hMm <= l + EPS) || (p.hMm <= w + EPS && p.wMm <= l + EPS)
+    (p.wMm <= w + EPS && p.hMm <= l + EPS) || (!fixedTurn && p.hMm <= w + EPS && p.wMm <= l + EPS)
   if (pieces.every(fits)) return null
   const pad = 2 * padMm
   // the rim and bleed alone fill the label: no art size fits
@@ -589,7 +617,7 @@ export function oversizeFitHeight(
         artH = Math.max(EPS, p.hMm - pad)
       const upright = Math.min((w - pad) / artW, (l - pad) / artH)
       const turned = Math.min((w - pad) / artH, (l - pad) / artW)
-      return Math.max(upright, turned)
+      return fixedTurn ? upright : Math.max(upright, turned)
     })
   )
   return Math.floor(artHeightMm * scale * FIT_SHARE * 10) / 10 || null

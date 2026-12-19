@@ -50,7 +50,10 @@ It runs in the sticker worker (`split` request), which also encodes the crops as
 ## Layout
 
 - **Free mode** (`core/layout/pack.ts`) packs pieces onto as few labels as possible, rotating 0° or 90°. Each piece's footprint is an occupancy grid of its printed shape (`footprint.ts`), so stickers nest by cut shape rather than by bounding box. Pieces can be pinned by hand.
-- **Sheet mode** (`core/layout/sheet.ts`) takes a stack of images and a fixed sheet length, and searches for the largest common size at which one of each fits. By default each sticker's art covers the same visual area.
+- **Sheet mode** (`core/layout/sheet.ts`) takes a stack of images and a fixed sheet length. Its style is one of:
+  - **Auto layout** searches for the largest common size at which one of each fits. By default each sticker's art covers the same visual area.
+  - **2 across / 3 across** (`gridCells`) splits the usable width into equal columns 2 mm apart (or the page gap, if wider), with as many rows as keep the cells closest to square (2 across: 4 per 4 in sheet; 3 across: 9). Each sticker is sized to fill its own cell, turned 90° when that makes it larger (unless its turn is locked), and centered. Once built, each is re-centered in its planned cell at its real size (`placeBuiltInGrid`) rather than re-packed; one that came out bigger than its cell is reported as unplaceable.
+- **Turn lock:** Turn left/right and the Rotation slider set `turnLocked` on the sticker. Every layout then leaves it as turned (`PackItem.fixedTurn`), so the packer never adds its own 90° turn on top. Projects saved before the lock open with it set on any sticker that was already turned.
 - Layout is derived state. The store recomputes it from the project and the current builds and never saves it.
 
 ## Projects

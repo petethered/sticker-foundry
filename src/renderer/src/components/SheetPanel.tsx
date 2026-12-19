@@ -1,10 +1,18 @@
 import { MAX_LENGTH_MM, MIN_LENGTH_MM } from '../../../core/printer/device'
 import { inToMm, mmToIn } from '../../../core/units'
+import { inches } from '../copy'
 import { useStore } from '../store'
+import type { SheetStyle } from '../../../core/layout/sheet'
 import { BackgroundRow } from './BackgroundRow'
 import { Row, Section, Select } from './fields'
 
 const QUICK_IN = [4, 6, 8, 12]
+
+const STYLES: [SheetStyle, string][] = [
+  ['auto', 'Auto layout'],
+  ['grid-2', '2 across'],
+  ['grid-3', '3 across']
+]
 
 /** Sheet mode: one of each image on sheets of a chosen length. */
 export function SheetPanel(): React.JSX.Element {
@@ -13,6 +21,18 @@ export function SheetPanel(): React.JSX.Element {
   const lengthIn = mmToIn(sh.lengthMm)
   return (
     <Section title="Sticker sheets">
+      <div className="segmented wide" role="group" aria-label="Sheet layout">
+        {STYLES.map(([style, label]) => (
+          <button
+            key={style}
+            type="button"
+            aria-pressed={sh.style === style}
+            onClick={() => setSheet({ style })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <BackgroundRow />
       <Row label="Sheet length">
         <span className="chips">
@@ -43,17 +63,19 @@ export function SheetPanel(): React.JSX.Element {
         />
         <span className="unit">in</span>
       </Row>
-      <Row label="Sticker size">
-        <Select
-          value={sh.sizing}
-          options={[
-            ['auto', 'As big as fits'],
-            ['fixed', 'Each sticker’s own height']
-          ]}
-          onChange={(v) => setSheet({ sizing: v })}
-        />
-      </Row>
-      {sh.sizing === 'auto' && (
+      {sh.style === 'auto' && (
+        <Row label="Sticker size">
+          <Select
+            value={sh.sizing}
+            options={[
+              ['auto', 'As big as fits'],
+              ['fixed', 'Each sticker’s own height']
+            ]}
+            onChange={(v) => setSheet({ sizing: v })}
+          />
+        </Row>
+      )}
+      {sh.style === 'auto' && sh.sizing === 'auto' && (
         <Row label="Smallest size">
           <input
             type="number"
@@ -68,14 +90,16 @@ export function SheetPanel(): React.JSX.Element {
           <span className="unit">in</span>
         </Row>
       )}
-      <Row label="Rotation">
-        <input
-          type="checkbox"
-          checked={sh.allowRotate}
-          onChange={(e) => setSheet({ allowRotate: e.target.checked })}
-        />
-        <span>Allow turning stickers sideways</span>
-      </Row>
+      {sh.style === 'auto' && (
+        <Row label="Rotation">
+          <input
+            type="checkbox"
+            checked={sh.allowRotate}
+            onChange={(e) => setSheet({ allowRotate: e.target.checked })}
+          />
+          <span>Allow turning stickers sideways</span>
+        </Row>
+      )}
       <Row label="Fill">
         <input
           type="checkbox"
@@ -86,6 +110,9 @@ export function SheetPanel(): React.JSX.Element {
       </Row>
       <p className="readout">
         {sheet?.sizeMm ? `Stickers about ${mmToIn(sheet.sizeMm).toFixed(1)} in, ` : ''}
+        {sheet?.grid
+          ? `${sheet.grid.perSheet} per sheet, cells ${inches(sheet.grid.wMm)} × ${inches(sheet.grid.hMm)}, `
+          : ''}
         {layout.labels.length} {layout.labels.length === 1 ? 'sheet' : 'sheets'}
       </p>
     </Section>

@@ -1,4 +1,4 @@
-import type { PageSpec } from '../../core/layout/pack'
+import type { PageSpec, UnplaceableReason } from '../../core/layout/pack'
 import type { BuiltSticker, StickerWarning } from '../../core/sticker'
 import { LOW_RES_DPI } from '../../core/sticker'
 import { mmToIn } from '../../core/units'
@@ -14,10 +14,12 @@ export const inches = (mm: number): string => `${Number(mmToIn(mm).toFixed(2))} 
 
 /** Why a sticker can't be placed, naming the limit actually in use. */
 export function unplaceableText(
-  reason: 'too-wide' | 'too-long',
+  reason: UnplaceableReason,
   page: PageSpec,
   lengthMm: number
 ): string {
+  if (reason === 'too-big-for-cell')
+    return 'Doesn’t fit its grid cell. Use a longer sheet, or fewer across.'
   return reason === 'too-wide'
     ? `Too wide for the ${inches(page.printableWidthMm)} printable width.`
     : `Too long for a ${inches(lengthMm)} label.`

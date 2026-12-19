@@ -136,3 +136,16 @@ test('stickers saved before rotation existed open unturned', () => {
   for (const s of old.stickers) delete s.settings.rotationDeg
   expect(migrate(old).stickers.map((s) => s.settings.rotationDeg)).toEqual([0, 0])
 })
+
+test('older projects lock the turn of stickers already turned, and older sheets open in Auto layout', () => {
+  const old = structuredClone(sample()) as unknown as {
+    sheet: Record<string, unknown>
+    stickers: { settings: Record<string, unknown> }[]
+  }
+  delete old.sheet.style
+  old.stickers[0].settings.rotationDeg = -90
+  for (const s of old.stickers) delete s.settings.turnLocked
+  const p = migrate(old)
+  expect(p.stickers.map((s) => s.settings.turnLocked)).toEqual([true, false])
+  expect(p.sheet.style).toBe('auto')
+})

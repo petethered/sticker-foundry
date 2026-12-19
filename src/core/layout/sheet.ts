@@ -1,7 +1,19 @@
-import { packLabels, type LayoutResult, type PackItem, type PageSpec } from './pack'
+import {
+  packLabels,
+  pageLength,
+  usedPct,
+  type LayoutResult,
+  type PackItem,
+  type PageSpec,
+  type Placed
+} from './pack'
+
+/** How a sheet is laid out: packed as tightly as fits, or a grid of equal cells 2 or 3 across. */
+export type SheetStyle = 'auto' | 'grid-2' | 'grid-3'
 
 export interface SheetSettings {
   lengthMm: number
+  style: SheetStyle
   sizing: 'auto' | 'fixed'
   minSizeMm: number
   allowRotate: boolean
@@ -10,6 +22,7 @@ export interface SheetSettings {
 
 export const DEFAULT_SHEET: SheetSettings = {
   lengthMm: 152.4,
+  style: 'auto',
   sizing: 'auto',
   minSizeMm: 19.05,
   allowRotate: false,
@@ -28,13 +41,17 @@ export interface SheetItem {
   padMm: number
   /** The sticker's own heightMm, used in fixed sizing. */
   fixedHeightMm: number
+  /** The user set this sticker's turn: never turned 90° to fit. */
+  fixedTurn?: boolean
 }
 
 export interface SheetResult {
   /** StickerSettings.heightMm (whole image height) to build each sticker at. */
   heights: Record<string, number>
-  /** Equal-area side in mm; null in fixed mode. */
+  /** Equal-area side in mm; null in fixed mode and grids. */
   sizeMm: number | null
+  /** A grid's cell size and count per sheet; null when packed. */
+  grid: { wMm: number; hMm: number; perSheet: number } | null
   layout: LayoutResult
 }
 
@@ -55,6 +72,7 @@ function box(it: SheetItem, artH: number, instanceId: string): PackItem {
   return {
     instanceId,
     stickerId: it.stickerId,
+    fixedTurn: it.fixedTurn,
     wMm: (artH * it.aspect + 2 * it.padMm) * k,
     hMm: (artH + 2 * it.padMm) * k
   }
@@ -78,8 +96,10 @@ function centerGroups(layout: LayoutResult, page: PageSpec): LayoutResult {
  * Sticker sheets: one of each image on fixed-length sheets.
  * Auto: the largest equal-area size where everything fits on the sheet count needed at the minimum size.
  * Fixed: each sticker at its own height. Optionally repeat round-robin to fill, then center each sheet's group.
+ * Grid styles (2 or 3 across): see buildGrid.
  */
 export function buildSheets(items: SheetItem[], sheet: SheetSettings, page: PageSpec): SheetResult {
+  if (sheet.style !== 'auto') return buildGrid(items, sheet, page)
   const fixedPage: PageSpec = { ...page, length: { mode: 'fixed', mm: sheet.lengthMm } }
   const opts = { allowRotate: sheet.allowRotate }
   const pack = (boxes: PackItem[]): LayoutResult => packLabels(boxes, fixedPage, opts)
@@ -150,7 +170,7 @@ export function buildSheets(items: SheetItem[], sheet: SheetSettings, page: Page
   const heights = Object.fromEntries(
     items.map((it) => [it.stickerId, artH[it.stickerId] / it.heightFrac])
   )
-  return { heights, sizeMm, layout: centerGroups(layout, page) }
+  return { heights, sizeMm, grid: null, layout: centerGroups(layout, page) }
 }
 
 /**
@@ -164,4 +184,143 @@ export function packSheetInstances(
 ): LayoutResult {
   const fixedPage: PageSpec = { ...page, length: { mode: 'fixed', mm: sheet.lengthMm } }
   return centerGroups(packLabels(items, fixedPage, { allowRotate: sheet.allowRotate }), page)
+}
+
+/** Least space between grid cells, mm (the page gap if that is wider). */
+export const GRID_GUTTER_MM = 2
+
+type Cell = { x: number; y: number; w: number; h: number }
+
+/**
+ * A grid's cells, top row first: `across` equal columns over the usable width, and as many rows
+ * as keep the cells closest to square, GRID_GUTTER_MM (or the page gap, if wider) apart.
+ */
+export function gridCells(across: number, lengthMm: number, page: PageSpec): Cell[] {
+  const g = Math.max(GRID_GUTTER_MM, page.gapMm)
+  const usableW = page.printableWidthMm - 2 * page.edgeMm
+  const usableL = pageLength({ ...page, length: { mode: 'fixed', mm: lengthMm } }) - 2 * page.edgeMm
+  const w = (usableW - (across - 1) * g) / across
+  const rows = Math.max(1, Math.round((usableL + g) / (w + g)))
+  const h = (usableL - (rows - 1) * g) / rows
+  const cells: Cell[] = []
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < across; c++)
+      cells.push({ x: page.edgeMm + c * (w + g), y: page.edgeMm + r * (h + g), w, h })
+  return cells
+}
+
+/** Art height filling a cell, and whether it fills it better turned sideways (unless its turn is fixed). */
+function cellFit(it: SheetItem, cell: Cell): { artH: number; rotation: 0 | 90 } {
+  const k = 1 + SIZING_MARGIN
+  const fit = (w: number, h: number): number =>
+    Math.min((w / k - 2 * it.padMm) / it.aspect, h / k - 2 * it.padMm)
+  const upright = fit(cell.w, cell.h),
+    sideways = it.fixedTurn ? -Infinity : fit(cell.h, cell.w)
+  return sideways > upright ? { artH: sideways, rotation: 90 } : { artH: upright, rotation: 0 }
+}
+
+/**
+ * A grid: one sticker per cell, each as large as fits its cell (turned sideways when that's
+ * larger), centered in it. Stickers fill the cells in order, then more sheets; with repeat to
+ * fill, copies fill the last sheet's empty cells.
+ */
+function buildGrid(items: SheetItem[], sheet: SheetSettings, page: PageSpec): SheetResult {
+  const across = sheet.style === 'grid-3' ? 3 : 2
+  const cells = gridCells(across, sheet.lengthMm, page)
+  const perSheet = cells.length
+  const fits = items.map((it) => ({ it, ...cellFit(it, cells[0]) }))
+  const ok = fits.filter((f) => f.artH > 0)
+  const unplaceable = fits
+    .filter((f) => f.artH <= 0)
+    .map((f) => ({ instanceId: f.it.stickerId, reason: 'too-big-for-cell' as const }))
+  const queue = ok.map((f) => ({ f, instanceId: f.it.stickerId }))
+  if (sheet.repeatToFill && ok.length > 0) {
+    const total = Math.min(MAX_INSTANCES, Math.ceil(ok.length / perSheet) * perSheet)
+    for (let k = queue.length; k < total; k++) {
+      const f = ok[k % ok.length]
+      queue.push({ f, instanceId: `${f.it.stickerId}#${Math.floor(k / ok.length)}` })
+    }
+  }
+  const labels: LayoutResult['labels'] = []
+  queue.forEach(({ f, instanceId }, k) => {
+    const label = Math.floor(k / perSheet)
+    const cell = cells[k % perSheet]
+    if (!labels[label]) labels[label] = { lengthMm: sheet.lengthMm, placed: [] }
+    const b = box(f.it, f.artH, instanceId)
+    const [w, h] = f.rotation ? [b.hMm, b.wMm] : [b.wMm, b.hMm]
+    labels[label].placed.push({
+      instanceId,
+      stickerId: f.it.stickerId,
+      label,
+      xMm: cell.x + (cell.w - w) / 2,
+      yMm: cell.y + (cell.h - h) / 2,
+      rotation: f.rotation,
+      wMm: w,
+      hMm: h
+    })
+  })
+  const heights = Object.fromEntries(ok.map((f) => [f.it.stickerId, f.artH / f.it.heightFrac]))
+  return {
+    heights,
+    sizeMm: null,
+    grid: { wMm: cells[0].w, hMm: cells[0].h, perSheet },
+    layout: { labels, unplaceable, usedPct: usedPct(labels, page) }
+  }
+}
+
+/** A built sticker standing in for one planned grid placement: its ids and real size. */
+export interface BuiltInCell {
+  instanceId: string
+  stickerId: string
+  wMm: number
+  hMm: number
+  /** Printed area, mm² (for the used share); the box when absent. */
+  areaMm2?: number
+}
+
+/**
+ * A grid sheet with built stickers: each is centered where the plan put it, at its real size and
+ * the plan's turn, so a sticker built a little off its estimate stays in its own cell. One that
+ * came out bigger than its cell is reported rather than printed over its neighbours. `built`
+ * gives the sticker for a planned placement, or null while it isn't built.
+ */
+export function placeBuiltInGrid(
+  plan: SheetResult,
+  built: (p: Placed) => BuiltInCell | null,
+  page: PageSpec
+): LayoutResult {
+  const cell = plan.grid!
+  const unplaceable: LayoutResult['unplaceable'] = [...plan.layout.unplaceable]
+  const area = new Map<string, number>()
+  const labels = plan.layout.labels.map((l) => ({
+    ...l,
+    placed: l.placed.flatMap((p) => {
+      const b = built(p)
+      if (!b) return []
+      const q = recenterInGrid(
+        { ...p, instanceId: b.instanceId, stickerId: b.stickerId },
+        b.wMm,
+        b.hMm
+      )
+      if (q.wMm > cell.wMm + 1e-6 || q.hMm > cell.hMm + 1e-6) {
+        unplaceable.push({ instanceId: b.instanceId, reason: 'too-big-for-cell' })
+        return []
+      }
+      if (b.areaMm2 !== undefined) area.set(b.instanceId, b.areaMm2)
+      return [q]
+    })
+  }))
+  return { labels, unplaceable, usedPct: usedPct(labels, page, (p) => area.get(p.instanceId)) }
+}
+
+/** A planned placement moved to keep its center, at a built size `wMm` × `hMm` (unturned). */
+export function recenterInGrid(planned: Placed, wMm: number, hMm: number): Placed {
+  const [w, h] = planned.rotation ? [hMm, wMm] : [wMm, hMm]
+  return {
+    ...planned,
+    xMm: planned.xMm + (planned.wMm - w) / 2,
+    yMm: planned.yMm + (planned.hMm - h) / 2,
+    wMm: w,
+    hMm: h
+  }
 }

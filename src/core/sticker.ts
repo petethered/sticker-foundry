@@ -62,6 +62,8 @@ export interface StickerSettings {
   corners: 'rounded' | 'sharp'
   /** Turns the art clockwise, degrees. Its scale stays: heightMm is the unturned image's height. */
   rotationDeg: number
+  /** Set once the user turns the art: layouts then keep it as turned, never adding a 90° turn. */
+  turnLocked: boolean
 }
 
 export const DEFAULT_SETTINGS: StickerSettings = {
@@ -81,7 +83,8 @@ export const DEFAULT_SETTINGS: StickerSettings = {
   bleedMm: 0.75,
   smoothing: 0.5,
   corners: 'rounded',
-  rotationDeg: 0
+  rotationDeg: 0,
+  turnLocked: false
 }
 
 /** Notes shown under a sticker. 'border-removed' is informational: an old white border was peeled off. */
